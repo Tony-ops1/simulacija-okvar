@@ -34,10 +34,12 @@ header,footer,.panel,#nav,.row{display:flex;align-items:center;gap:10px}header,f
 #modal *{touch-action:pan-y}#modal input{touch-action:none}
 @media(max-width:440px){header strong{display:none}header .panel{padding:7px 10px}#actions button{padding:10px 8px}#actions{gap:4px}footer{gap:3px}#nav{max-width:61%}#speed{font-size:16px}.panel{gap:4px;padding:8px}#mini{width:96px;height:96px}}
 @media(max-height:500px) and (min-width:540px){#actions button{padding:9px 7px}footer{right:90px;left:154px}#help{display:none}}
+#place{display:block;pointer-events:auto;background:none;border:0;border-top:1px solid #ffffff30;border-radius:0;padding:5px 0 0;margin-top:5px;color:#b9e8ff;font:600 12px system-ui;box-shadow:none;text-align:left;width:100%}#place:active{color:#ffd879}#place:before{content:'◎ ';color:#70d5ff}#place:after{content:'  ›'}#modal small{line-height:1.55}
+@media(max-height:500px){#place{font-size:11px;padding-top:2px;margin-top:3px}#nav{max-width:48%;padding:6px 9px}}
 </style>
 <canvas id="world"></canvas><canvas id="hud"></canvas>
 <header><div class="panel"><strong>MONTER <em>24/7</em></strong><div><small>NOVO MESTO</small><b id="score">0 €</b></div></div><div class="row"><button id="grid">Omrežje</button><button id="night">Dan</button><button id="info" aria-label="Navodila">?</button></div></header>
-<div id="nav"><span id="arrow">↑</span><div><small id="range"></small><div id="mission"></div></div></div>
+<div id="nav"><span id="arrow">↑</span><div><small id="range"></small><div id="mission"></div><button id="place" aria-label="Moja lokacija v igri"></button></div></div>
 <canvas id="mini" width="360" height="360" role="button" aria-label="Zemljevid" tabindex="0"></canvas>
 <div id="status"></div>
 <footer><div class="panel"><b id="speed">0</b><small id="unit">KM/H</small></div><div class="panel" id="help">Q · Skuter　WASD · Premik　R · Vzvratno &nbsp; E · Vozilo &nbsp; F · Naloga &nbsp; M · Karta</div><div id="actions"><button id="ride">Skuter</button><button id="exit">Izstopi</button><button class="yellow" id="act">Naloga</button></div></footer>
@@ -84,31 +86,31 @@ let f=Math.max(0,(d-28)/135),light=dark?.46+Math.max(0,.44-d/52):1
 let rgb=col[0]>1?[255,211,137]:col[1]>1?[255,22,22]:col[2]>1?[0,191,255]:col.map((v,i)=>Math.round(v*255*light*(1-f)+f*(dark?[29,45,65]:[195,208,203])[i]))
 queue.push([d,poly,'rgb('+rgb.join(',')+')'])}}}
 function softEnd(){queue.sort((a,b)=>b[0]-a[0]);for(let [,p,c] of queue)paint(p,c);queue=[]}
-let prog,loc,attr;if(gl){
+let prog,loc,attr,smoothLoc=-1;if(gl){
 prog=gl.createProgram();
 function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(prog,s)}
 
 try{
  if(!gl.getExtension('OES_standard_derivatives'))throw Error('derivatives');
- shader(gl.VERTEX_SHADER,`attribute vec3 p,c;
+ shader(gl.VERTEX_SHADER,`attribute vec3 p,c,surfaceNormal;
  uniform vec3 eye,move;uniform vec2 dir,rot,tilt;uniform float aspect;
- varying highp vec3 wp,base;varying highp float dist;
+ varying highp vec3 wp,base,rounded;varying highp float dist;
  void main(){
  wp=vec3(p.x*rot.y+p.y*rot.x,p.y*rot.y-p.x*rot.x,p.z)+move;
  vec3 a=wp-eye;float f=dot(a.xy,dir),r=dot(a.xy,vec2(dir.y,-dir.x)),d=f*tilt.y-a.z*tilt.x;
  float z=min(1.52,aspect*2.15);
  gl_Position=vec4(r*z/aspect,(a.z*tilt.y+f*tilt.x)*z,1.0004*d-.2,d);
- base=c;dist=d;}`);
+ rounded=vec3(surfaceNormal.x*rot.y+surfaceNormal.y*rot.x,surfaceNormal.y*rot.y-surfaceNormal.x*rot.x,surfaceNormal.z);base=c;dist=d;}`);
  shader(gl.FRAGMENT_SHADER,`#extension GL_OES_standard_derivatives : enable
  precision highp float;
- varying vec3 wp,base;varying float dist;
+ varying vec3 wp,base,rounded;varying float dist;
  uniform vec3 eye;uniform float night;uniform vec2 hero;uniform sampler2D grain;
  float noiseAt(vec2 uv){return texture2D(grain,uv).r;}
  float pool(vec3 p,vec3 n,vec3 l){vec3 v=l-p;return (0.25+0.75*max(dot(normalize(v),n),0.0))/(1.0+dot(v,v)*0.084);}
  float shade(vec2 p,vec2 size){vec2 q=p/size;return 1.0-smoothstep(0.0,1.0,dot(q,q));}
  void main(){
  vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));vec3 view=normalize(eye-wp);
- if(dot(n,view)<0.0)n=-n;
+ if(dot(rounded,rounded)>.01)n=normalize(rounded);if(dot(n,view)<0.0)n=-n;
  vec2 uv=abs(n.z)>.65?wp.xy:vec2(abs(n.x)>.7?wp.y:wp.x,wp.z);
  float grit=noiseAt(uv*.34),frost=noiseAt(uv*.018)*.62+noiseAt(uv*.067)*.38;
  vec3 albedo=base*(.87+.16*grit+.1*frost);
@@ -173,13 +175,13 @@ if(c.g>1.)light=vec3(1.,.035,.035);
 if(c.r>1.&&c.g>1.)light=vec3(1.,.84,.52);col=light;depth=d;}`);
 shader(gl.FRAGMENT_SHADER,'precision mediump float;varying mediump vec3 col;varying mediump float depth;uniform float night;void main(){gl_FragColor=vec4(mix(col,mix(vec3(.79,.85,.85),vec3(.07,.12,.21),night),smoothstep(42.,340.,depth)),1.);}');gl.linkProgram(prog);}
 gl.useProgram(prog);gl.enable(gl.DEPTH_TEST);
-loc=n=>gl.getUniformLocation(prog,n);attr=['p','c'].map(n=>gl.getAttribLocation(prog,n));}let mesh=[];
+smoothLoc=gl.getAttribLocation(prog,'surfaceNormal');loc=n=>gl.getUniformLocation(prog,n);attr=['p','c'].map(n=>gl.getAttribLocation(prog,n));}let mesh=[],smoothData=[];
 const {sin,cos,hypot,PI}=Math;let seed=492;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
 function color(c){return typeof c==='number'?[(c>>16)/255,(c>>8&255)/255,(c&255)/255]:c}
 function face(v,c,s=1){let rgb=color(c).map(n=>n*s);for(let i=2;i<v.length;i++)for(let q of [v[0],v[i-1],v[i]])mesh.push(...q,...rgb)}
 function box(x,y,z,w,l,h,c){let a=x-w/2,b=x+w/2,d=y-l/2,e=y+l/2,v=[[a,d,z],[b,d,z],[b,e,z],[a,e,z]],u=v.map(([x,y])=>[x,y,z+h]);face(u,c);for(let i=0;i<4;i++){let j=(i+1)%4;face([v[i],v[j],u[j],u[i]],c,[.87,.67,.76,.96][i])}}
 function beam(a,b,w,c){let dx=b[0]-a[0],dy=b[1]-a[1],l=hypot(dx,dy)||1;for(let off of [[dy*w/l,-dx*w/l,0],[0,0,w]])face([a,b,b.map((v,i)=>v+off[i]),a.map((v,i)=>v+off[i])],c)}
-function bake(detail=false){if(!gl)return softBake(detail);let buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh),gl.STATIC_DRAW);let n=mesh.length/6;mesh=[];return (x=0,y=0,r=0,z=0)=>{gl.uniform3f(loc('move'),x,y,z);gl.uniform2f(loc('rot'),sin(r),cos(r));gl.bindBuffer(gl.ARRAY_BUFFER,buf);attr.forEach((v,i)=>{gl.enableVertexAttribArray(v);gl.vertexAttribPointer(v,3,gl.FLOAT,false,24,i*12)});gl.drawArrays(gl.TRIANGLES,0,n)}}
+function bake(detail=false){if(!gl)return softBake(detail);let buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh),gl.STATIC_DRAW);let n=mesh.length/6,normals=null;if(smoothData.length&&smoothLoc>=0){let a=new Float32Array(n*3);a.set(smoothData);normals=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,normals);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW)}smoothData=[];mesh=[];return (x=0,y=0,r=0,z=0)=>{gl.uniform3f(loc('move'),x,y,z);gl.uniform2f(loc('rot'),sin(r),cos(r));gl.bindBuffer(gl.ARRAY_BUFFER,buf);attr.forEach((v,i)=>{gl.enableVertexAttribArray(v);gl.vertexAttribPointer(v,3,gl.FLOAT,false,24,i*12)});if(smoothLoc>=0){if(normals){gl.bindBuffer(gl.ARRAY_BUFFER,normals);gl.enableVertexAttribArray(smoothLoc);gl.vertexAttribPointer(smoothLoc,3,gl.FLOAT,false,0,0)}else{gl.disableVertexAttribArray(smoothLoc);gl.vertexAttrib3f(smoothLoc,0,0,0)}}gl.drawArrays(gl.TRIANGLES,0,n)}}
 // Public GURS ZK GJI LINIJE_CESTE_G, retrieved 28.12.2026.
  // EPSG:3794 local origin E=513500, N=73000 (all 450 existing electricity
  // points matched against the source archive). Simplified by at most 0.28 m.
@@ -421,7 +423,17 @@ function litFace(v,c){
 function loft(rows,col,n=14){
  let rings=rows.map(([x,y,z,rx,ry])=>Array.from({length:n},(_,i)=>[x+rx*cos(i*2*PI/n),y+ry*sin(i*2*PI/n),z]));
  let shade=i=>Array.isArray(col)?col[Math.min(i,col.length-1)]:col;
- for(let j=0;j<rings.length-1;j++)for(let i=0;i<n;i++){let k=(i+1)%n;litFace([rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]],shade(j))}
+ const smooth=gl&&smoothLoc>=0;
+ if(smooth){
+  while(smoothData.length<mesh.length/2)smoothData.push(0);
+  for(let j=0;j<rings.length;j++)for(let i=0;i<n;i++){
+   let l=rings[j][(i+n-1)%n],r=rings[j][(i+1)%n],u=rings[Math.min(j+1,rings.length-1)][i],d=rings[Math.max(0,j-1)][i];
+   let tx=r[0]-l[0],ty=r[1]-l[1],nx=ty*(u[2]-d[2]),ny=-tx*(u[2]-d[2]),nz=tx*(u[1]-d[1])-ty*(u[0]-d[0]),len=hypot(nx,ny,nz)||1;
+   rings[j][i].normal=[nx/len,ny/len,nz/len]
+  }
+ }
+ for(let j=0;j<rings.length-1;j++)for(let i=0;i<n;i++){let k=(i+1)%n,v=[rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]];
+ if(smooth){face(v,shade(j),.98);for(let ix of [0,1,2,0,2,3])smoothData.push(...v[ix].normal)}else litFace(v,shade(j))}
  litFace([...rings[0]].reverse(),shade(0));litFace(rings[rings.length-1],shade(rings.length-2))
 }
 function oval(x,y,z,rx,ry,rz,c,n=12){
@@ -429,21 +441,20 @@ function oval(x,y,z,rx,ry,rz,c,n=12){
  loft(rows,c,n)
 }
 function beltLine(z,rx,ry,h,c){loft([[0,0,z,rx,ry],[0,0,z+h,rx,ry]],c,16)}
-// Shaped trousers, rain jacket, shoulders, neck, face and hard hat.
-loft([[0,0,.81,.165,.105],[0,0,.9,.195,.125],[0,0,1.015,.181,.115]],navy,16);
-loft([[0,0,.94,.18,.118],[0,0,1.02,.188,.127],[0,0,1.10,.195,.132],[0,0,1.155,.203,.137],[0,0,1.20,.212,.139],[0,0,1.30,.23,.139],[0,0,1.39,.23,.119],[0,0,1.46,.17,.10],[0,0,1.485,.087,.078]],[navy,jacket,jacket,reflective,jacket,orangeLight,jacket,jacket],20);
-beltLine(.965,.185,.126,.028,navy);
-for(let f of [-1,1]) {
- // Separate shoulder tape follows the curved jacket, front and back.
- for(let sign of [-1,1]) {
-  const a=f*.092,b=f*.13;
-  let tape=[[a,sign*.119,1.20],[b,sign*.114,1.20],[f*.16,sign*.087,1.43],[f*.125,sign*.095,1.448]];face(f*sign>0?tape.reverse():tape,reflective,.92);
-  let pocket=[[f*.10,sign*.134,1.255],[f*.18,sign*.107,1.255],[f*.18,sign*.102,1.315],[f*.10,sign*.132,1.323]];face(f*sign>0?pocket.reverse():pocket,0xdd711e,.87);
+// Fitted winter work jacket with shaped waist, yoke and wrapping reflective bands.
+loft([[0,0,.805,.138,.093],[0,-.015,.867,.179,.119],[0,-.012,.936,.18,.122],[0,0,1,.161,.108]],navy,20);
+const coatProfile=[[.963,.177,.122,navy],[1.005,.183,.126,jacket],[1.04,.177,.123,jacket],[1.095,.173,.12,jacket],[1.142,.184,.128,reflective],[1.18,.192,.133,jacket],[1.234,.206,.139,jacket],[1.307,.223,.142,orangeLight],[1.358,.226,.13,navyLight],[1.404,.209,.113,navyLight],[1.44,.163,.093,navy],[1.461,.097,.077,navy]];
+loft(coatProfile.map(([z,w,d])=>[0,(z-1.1)*.063,z,w,d]),coatProfile.map(q=>q[3]),28);
+for(let f of [-1,1])for(let sign of [-1,1]){
+ let prev;
+ for(let [z,w,d] of coatProfile.slice(5,11)){
+  let pair=[.435,.615].map(u=>[f*w*u,(z-1.1)*.063+sign*(d*Math.sqrt(1-u*u)+.003),z]);
+  if(prev){let quad=[prev[0],prev[1],pair[1],pair[0]];face(f*sign>0?quad.reverse():quad,reflective,.88)}
+  prev=pair
  }
 }
-box(0,.141,1.203,.012,.008,.184,0x514b42);box(0,.146,1.344,.019,.01,.025,0xb7b9b5);
-box(0,.136,.966,.047,.016,.028,0x999e9d);
-box(.167,-.077,.925,.084,.093,.125,navyLight);box(.174,-.077,1.035,.10,.10,.019,0x555f65);
+box(0,.154,1.194,.01,.008,.155,0x514b42);
+oval(0,.159,1.33,.012,.007,.022,0xb7b9b5);
 oval(0,0,1.485,.069,.061,.092,0x93654e);
 loft([[0,.008,1.52,.045,.066],[0,.015,1.55,.079,.081],[0,.007,1.60,.101,.087],[0,0,1.674,.107,.101],[0,-.005,1.74,.092,.093],[0,0,1.775,.049,.048]],skin,18);
 for(let f of [-1,1]){
@@ -461,31 +472,37 @@ loft([[0,-.008,1.798,.027,.102],[0,-.008,1.835,.026,.065],[0,-.008,1.86,.014,.02
 // Rear helmet adjustment strap, insulated collar, belt and tool pouches.
 oval(0,-.051,1.635,.103,.071,.083,0x49332b,12);
 box(0,-.12,1.661,.147,.025,.025,navy);box(0,-.14,1.658,.05,.024,.036,0x79808a);
-beltLine(1.436,.136,.11,.063,navy);
-beltLine(.938,.207,.147,.066,0x262831);
-for(let f of [-1,1]){box(f*.137,-.123,.872,.097,.092,.132,0x242d38);box(f*.137,-.144,.973,.112,.082,.041,0x43505c);box(f*.137,-.179,.936,.025,.021,.027,0xb9b7ac)}
-box(-.165,-.13,1.238,.073,.055,.139,0x232836);box(-.176,-.13,1.366,.011,.015,.096,0x24272b);
+loft([[0,.01,1.406,.147,.117],[0,.008,1.456,.121,.106],[0,0,1.508,.094,.084]],navy,22);
+beltLine(.938,.189,.135,.056,0x262831);
+for(let f of [-1,1]){
+ let a=f*.149;
+ loft([[a,-.082,.844,.038,.033],[a,-.09,.868,.052,.045],[a,-.09,.964,.055,.048],[a,-.09,.984,.043,.039]],[navy,0x212c39,navyLight],12);
+ oval(a,-.135,.94,.012,.007,.011,0xbac1c5,8)
+}
+loft([[-.146,-.098,1.22,.034,.023],[-.146,-.098,1.335,.038,.029],[-.146,-.098,1.354,.029,.022]],0x242931,10);
+box(-.162,-.106,1.344,.009,.009,.077,0x24272b);
 const workerBody=bake(true);
 function makeLimbs(t,amp){
  for(let f of [-1,1]){
-  let s=t+(f===1?PI:0),stride=.26*cos(s)*amp,lift=.15*Math.max(0,sin(s))*amp;
-  let xx=f*.103,kneeY=stride*.42+.025+lift*.54,ankleY=stride,ankleZ=.13+lift;
-  loft([[xx,ankleY,ankleZ,.063,.071],[xx,ankleY*.84,.225+lift*.76,.079,.078],[xx,kneeY*.8,.32+lift*.38,.084,.083],[xx,kneeY,.47+lift*.20,.09,.089],[xx,kneeY*.57,.61,.094,.105],[xx,0,.83,.104,.108]],[navy,reflective,navy,navyLight,navy],12);
-  // Tapered leather safety boots, separate sole and toe cap.
-  loft([[xx,ankleY+.04,.018+lift,.078,.134],[xx,ankleY+.04,.047+lift,.08,.134],[xx,ankleY+.044,.085+lift,.078,.125],[xx,ankleY+.005,.128+lift,.065,.076],[xx,ankleY,.19+lift,.065,.071]],[0x181b1c,boot,boot,0x373c3e],14);
-  let armY=-stride*.76,elbowY=armY*.52+.035,handY=armY+.043;
-  let handZ=.83+Math.abs(armY)*.22+lift*.12;
-  loft([[f*.285,handY,handZ+.07,.056,.059],[f*.281,handY*.88,handZ+.15,.065,.064],[f*.276,elbowY,1.08,.071,.075],[f*.269,elbowY*.50,1.23,.079,.079],[f*.239,0,1.365,.086,.091],[f*.198,0,1.422,.064,.071]],[navy,reflective,jacket,orangeLight,jacket],12);
-  oval(f*.285,handY+.009,handZ+.024,.052,.054,.072,glove,12);
-  oval(f*.25,handY+.039,handZ+.035,.023,.034,.044,glove,10)
+  const phase=t+(f>0?PI:0),swing=cos(phase)*amp,up=Math.max(0,-sin(phase))*amp;
+  const foot=.305*swing+.037*f*(1-amp),lift=.143*up,hip=.095*f;
+  const knee=.49*foot+.031+.182*up,ankle=.112*f;
+  const leg=[[ankle,foot,.155+lift,.062,.07],[ankle,foot,.195+lift,.068,.075],[ankle,foot*.86+knee*.14,.226+lift*.86,.068,.075],[ankle,foot*.73+knee*.27,.264+lift*.74,.073,.079],[ankle,foot*.52+knee*.48,.338+lift*.57,.077,.086],[f*.106,foot*.17+knee*.83,.438+lift*.4,.072,.077],[f*.103,knee,.494+lift*.32,.078,.088],[f*.102,knee*.88,.546+lift*.26,.082,.09],[hip,knee*.55,.66+lift*.14,.087,.099],[hip,knee*.24,.778,.096,.111],[hip,-.007,.864,.095,.105],[hip,-.008,.899,.079,.094]];
+  loft(leg,[boot,navy,reflective,navyLight,navyLight,navy,navy,navyLight,navyLight,navy,navy],14);
+  loft([[ankle,foot+.043,.016+lift,.071,.132],[ankle,foot+.043,.049+lift,.077,.144],[ankle,foot+.05,.084+lift,.074,.131],[ankle,foot+.026,.116+lift,.067,.102],[ankle,foot,.153+lift,.064,.071],[ankle,foot,.19+lift,.063,.071]],[0x151b20,boot,0x383c41,boot,navy],14);
+  let elbow=-.045-.154*swing,hand=.074-.31*swing,h=.821+.083*swing*swing-.054*swing;
+  let arm=(u)=>hand+(elbow-hand)*u;
+  loft([[f*.239,hand,h+.036,.046,.054],[f*.241,arm(.19),h+.085,.051,.056],[f*.248,arm(.34),h+.124,.056,.063],[f*.257,arm(.53),h+.16,.062,.067],[f*.265,arm(.83),h+.204,.065,.069],[f*.265,elbow,1.105+.029*swing*swing,.063,.071],[f*.249,elbow*.84,1.174,.069,.078],[f*.237,elbow*.49,1.251,.076,.085],[f*.222,elbow*.2,1.324,.08,.092],[f*.213,.009,1.37,.074,.084],[f*.202,.014,1.403,.054,.064],[f*.187,.019,1.425,.019,.027]],[navy,orangeLight,reflective,jacket,navy,jacket,jacket,jacket,navyLight,navyLight,navy],14);
+  oval(f*.237,hand,h,.043,.052,.079,glove,12);oval(f*.207,hand+.037,h+.014,.021,.029,.042,glove,8)
  }
  return bake(true)
 }
-const workerIdle=makeLimbs(0,0),workerSteps=[.48,1].map(amp=>Array.from({length:16},(_,i)=>makeLimbs(2*PI*i/16,amp)));
+const stepCount=gl?28:16,workerIdle=makeLimbs(0,0),workerSteps=[.48,1].map(amp=>Array.from({length:stepCount},(_,i)=>makeLimbs(2*PI*i/stepCount,amp)));
 function worker(x,y,dir,z){
- let moving=gaitSpeed>.15,bob=moving?.017*(1-cos(gait*2)):0;
- workerBody(x,y,dir,z+bob);
- let limbs=moving?workerSteps[+(gaitSpeed>1.8)][Math.round(gait/(2*PI)*16)%16]:workerIdle;
+ const moving=gaitSpeed>.15,weight=moving?Math.min(1,gaitSpeed/2):0;
+ const sway=.022*sin(gait)*weight,bob=.013*(1-cos(gait*2))*weight+.003*sin(clock*.0024);
+ workerBody(x+cos(dir)*sway,y-sin(dir)*sway,dir+.083*cos(gait)*weight,z+bob);
+ let limbs=moving?workerSteps[+(gaitSpeed>1.8)][Math.round(gait/(2*PI)*stepCount)%stepCount]:workerIdle;
  limbs(x,y,dir,z)
 }
 for(let s of [-1,1]){box(s*.45,0,0,.08,.08,1.5,ink)}box(0,0,1,1.25,.14,.42,yellow);for(let i=-2;i<=2;i++)box(i*.24,0,1,.12,.15,.42,ink);const marker=bake()
@@ -635,7 +652,28 @@ function action(){
  else{job++;toast('Pregled zabeležen · +25 €')}
 }
 function popup(title,html,map=false){clearInput();$('controls').hidden=map||done&&title==='Izmena končana';$('title').textContent=title;$('desc').innerHTML=html;$('large').hidden=!map;$('large').style.display=map?'block':'none';if(map)drawMap($('large'),true);$('modal').showModal()}
-function mapOpen(){popup('Novo mesto · omrežje','<p><b style="color:#00bfff">━ NN</b>　<b style="color:#ff6464">━ SN　● Točke</b>　<span style="color:#bbb">┄ Drugo</span><br>Sive črte so ceste. Rumena tarča označuje nalogo, bela puščica tvoj položaj. Sever je zgoraj.</p><small>GURS · ZK GJI · omrežje 12. 12. 2026 · ceste 28. 12. 2026 · CC BY 4.0</small><p>Izsek 600 × 600 m. Osi cest in električno omrežje so iz javnega katastra GURS. Širine in višine cest, stavbe, teren in naloge so ponazoritev. 3D objekti so po potrebi umaknjeni iz vozišča; rdeče točke na karti ostanejo na dejanskih koordinatah. Samo za igro.</p>',true)}
+function gps(x,y){
+ const a=6378137,e=.006694380023,k=.9999,ep=e/(1-e),u=(5073000+y)/(k*a*(1-e/4-3*e**2/64-5*e**3/256)),q=(1-Math.sqrt(1-e))/(1+Math.sqrt(1-e));
+ const f=u+(1.5*q-27*q**3/32)*sin(2*u)+(21*q*q/16-55*q**4/32)*sin(4*u)+151*q**3/96*sin(6*u)+1097*q**4/512*sin(8*u),c=ep*cos(f)**2,t=Math.tan(f)**2,n=a/Math.sqrt(1-e*sin(f)**2),d=(13500+x)/(n*k);
+ return [((f-Math.tan(f)*(1+c)*(d*d/2-(5+3*t+10*c-4*c*c-9*ep)*d**4/24))*180/PI).toFixed(5),(15+(d-(1+2*t+c)*d**3/6)/cos(f)*180/PI).toFixed(5)]
+}
+function locationInGame(){
+ let dx=x-34,dy=y+70,m=Math.round(hypot(dx,dy)),bearing=['S','SV','V','JV','J','JZ','Z','SZ'][(Math.round(Math.atan2(dx,dy)*4/PI)+8)%8];
+ if(Math.abs(dx)<15&&dy>=-20&&dy<11){
+  if(distance([26,-64])<3.6)return 'Juretova stojnica';
+  if(distance([43,-64])<3.6)return 'Majina stojnica';
+  if(distance([38.1,-69])<4)return 'Pri smreki';
+  return 'Praznični trg'
+ }
+ let route=roadGap(x,y)<.4?'Cesta':'Teren';
+ return route+' · '+m+' m '+bearing+' od trga'
+}
+function placeDetail(){
+ let [lat,lon]=gps(x,y);
+ return '<p><b>Novo mesto · '+locationInGame()+'</b><br>Položaj lika v igri · '+lat+'°, '+lon+'°<br><a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat='+lat+'&amp;mlon='+lon+'#map=18/'+lat+'/'+lon+'">Odpri točko na OpenStreetMap ↗</a></p>'
+}
+$('place').onclick=mapOpen;
+function mapOpen(){popup('Tvoj položaj v igri',placeDetail()+'<p><b style="color:#00bfff">━ NN</b>　<b style="color:#ff6464">━ SN　● Točke</b>　<span style="color:#bbb">┄ Drugo</span><br>Sive črte so ceste. Rumena tarča označuje nalogo, bela puščica tvoj položaj. Sever je zgoraj.</p><small>GURS · ZK GJI · omrežje 12. 12. 2026 · ceste 28. 12. 2026 · CC BY 4.0</small><p>Izsek 600 × 600 m. Osi cest in električno omrežje so iz javnega katastra GURS. Širine in višine cest, stavbe, teren in naloge so ponazoritev. 3D objekti so po potrebi umaknjeni iz vozišča; rdeče točke na karti ostanejo na dejanskih koordinatah. Samo za igro.</p>',true)}
 $('info').onclick=()=>popup('Dežurna izmena','<p>Najprej na trgu poišči Niko, prevzemi burek in ga dostavi Maji. Nato obišči štiri rumene oznake. Pri vsaki ustavi, izstopi in se peš približaj na 4 m. Pritisni <b>Preglej</b> za 100 točk.</p><p>Skuter prikličeš z gumbom Skuter ali tipko Q. Krmiliš ga kot pri hoji. Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Spusti palico za ustavljanje. Zavoro uporabi za takojšnje ustavljanje. Podrsaj po prostem delu zaslona levo ali desno za poln zasuk kamere, gor ali dol za nagib. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok. Pritisni <b>Vstopi</b> kjerkoli za takojšnjo vrnitev v parkirano vozilo.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto.</p><p>Ceste in električno omrežje prikazujejo javni izsek GURS. Širine cest, višine, stavbe, teren in dogodki so ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
 $('close').onclick=()=>$('modal').close();$('reset').onclick=restart;$('mini').onclick=mapOpen;$('mini').onkeydown=e=>{if(e.key==='Enter')mapOpen()};$('act').onclick=action;$('exit').onclick=exitCar;
 $('grid').onclick=()=>{show=!show;$('grid').classList.toggle('on',show);toast(show?'Omrežje GURS · vključeni podzemni vodi':'Običajni pogled')};$('night').onclick=()=>{dark=!dark;$('night').textContent=dark?'Dan':'Noč'}
@@ -802,6 +840,6 @@ if(distance(market)<100)people.forEach(([a,b],i)=>{
 if(!done&&job>=3)marker(...jobs[job].slice(0,2));
 if(!gl)softEnd();ui.clearRect(0,0,W,H);winterFX(now,eye);
 function tag(pos,h,label,col){let dx=pos[0]-eye[0],dy=pos[1]-eye[1],f=dx*sin(yaw)+dy*cos(yaw),d=f*tiltC-(h-eye[2])*tiltS;if(d<=0)return;let u=W/2+Math.min(H*.76,W*1.075)*(dx*cos(yaw)-dy*sin(yaw))/d,q=H/2-Math.min(H*.76,W*1.075)*((h-eye[2])*tiltC+f*tiltS)/d;ui.fillStyle=col;ui.beginPath();ui.moveTo(u,q);ui.lineTo(u-7,q-11);ui.lineTo(u+7,q-11);ui.fill();ui.beginPath();ui.roundRect(u-34,q-38,68,28,8);ui.fill();ui.font='bold 14px system-ui';ui.textAlign='center';ui.fillStyle='#132334';ui.fillText(label,u,q-19)}
-if(!done)tag(jobs[job],2.2+.12*sin(now*.003),job<3&&dist<25?people[job][2]:Math.round(dist)+' m','#ffcf42');if(walk&&distance(car)>5)tag(car,2.9,'Avto','#fff');if(now-lastMap>=90){drawMap($('mini'),false);lastMap=now}}
+if(!done)tag(jobs[job],2.2+.12*sin(now*.003),job<3&&dist<25?people[job][2]:Math.round(dist)+' m','#ffcf42');if(walk&&distance(car)>5)tag(car,2.9,'Avto','#fff');if(now-lastMap>=90){let here=locationInGame();if($('place').textContent!==here)$('place').textContent=here;drawMap($('mini'),false);lastMap=now}}
 requestAnimationFrame(frame)
 </script></html>

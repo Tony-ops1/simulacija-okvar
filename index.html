@@ -29,13 +29,18 @@ header,footer,.panel,#nav,.row{display:flex;align-items:center;gap:10px}header,f
  #mini{width:90px;height:90px;top:62px}#nav{top:62px}header{top:6px}footer{bottom:12px;left:calc(max(14px,env(safe-area-inset-left)) + 165px);right:100px;justify-content:center;gap:6px}#status{bottom:66px;max-width:47%}
 }
 @media(max-width:539px) and (max-height:500px){#pad{--stick-size:132px}footer{bottom:155px}#status{bottom:198px}}
+#ride,.foot #pad #brake{display:none}.foot #ride{display:block}
+#score{color:#8ef3bf;font-size:17px}#nav{background:#0b1528dc;border-left:3px solid #ffc658}#range{color:#ffd879}#mini{border-radius:22%;border-color:#ffffff79}#actions{gap:5px}
+#modal *{touch-action:pan-y}#modal input{touch-action:none}
+@media(max-width:440px){header strong{display:none}header .panel{padding:7px 10px}#actions button{padding:10px 8px}#actions{gap:4px}footer{gap:3px}#nav{max-width:61%}#speed{font-size:16px}.panel{gap:4px;padding:8px}#mini{width:96px;height:96px}}
+@media(max-height:500px) and (min-width:540px){#actions button{padding:9px 7px}footer{right:90px;left:154px}#help{display:none}}
 </style>
 <canvas id="world"></canvas><canvas id="hud"></canvas>
-<header><div class="panel"><strong>MONTER <em>24/7</em></strong><div><small>NOVO MESTO</small><b id="score">0 točk</b></div></div><div class="row"><button id="grid">Omrežje</button><button id="night">Noč</button><button id="info" aria-label="Navodila">?</button></div></header>
+<header><div class="panel"><strong>MONTER <em>24/7</em></strong><div><small>NOVO MESTO</small><b id="score">0 €</b></div></div><div class="row"><button id="grid">Omrežje</button><button id="night">Dan</button><button id="info" aria-label="Navodila">?</button></div></header>
 <div id="nav"><span id="arrow">↑</span><div><small id="range"></small><div id="mission"></div></div></div>
 <canvas id="mini" width="360" height="360" role="button" aria-label="Zemljevid" tabindex="0"></canvas>
 <div id="status"></div>
-<footer><div class="panel"><b id="speed">0</b><small id="unit">KM/H</small></div><div class="panel" id="help">WASD · Premik　R · Vzvratno &nbsp; E · Vozilo &nbsp; F · Naloga &nbsp; M · Karta</div><div id="actions"><button id="exit">Izstopi</button><button class="yellow" id="act">Naloga</button></div></footer>
+<footer><div class="panel"><b id="speed">0</b><small id="unit">KM/H</small></div><div class="panel" id="help">Q · Skuter　WASD · Premik　R · Vzvratno &nbsp; E · Vozilo &nbsp; F · Naloga &nbsp; M · Karta</div><div id="actions"><button id="ride">Skuter</button><button id="exit">Izstopi</button><button class="yellow" id="act">Naloga</button></div></footer>
 <div id="pad"><div id="stick" role="group" aria-label="Igralna palica"><b>▲</b><b>▼</b><b>◀</b><b>▶</b><div id="knob"></div></div><button id="brake" data-k="s">Zavora</button><button id="jump" aria-label="Skok">↑</button></div>
 <dialog id="modal"><h2 id="title"></h2><canvas width="820" height="820" id="large"></canvas><div id="controls"><label for="sense">Občutljivost kamere · <output id="percent">100 %</output></label><input type="range" min="50" max="150" step="5" value="100" id="sense"></div><div id="desc"></div><div class="row"><button class="yellow" id="close">Nadaljuj</button><button id="reset">Na začetek</button></div></dialog>
 <script>
@@ -45,16 +50,17 @@ const paper=gl?null:$('world').getContext('2d')
 let queue=[],camera,forward,right,zoom
 function softStart(eye){
 camera=eye;forward=sin(yaw);right=cos(yaw);zoom=Math.min(H*.76,W*1.075)
-let sky=paper.createLinearGradient(0,0,0,H*.5);sky.addColorStop(0,dark?'#061329':'#579eda');sky.addColorStop(.8,dark?'#213049':'#ffe6c4');paper.fillStyle=sky;paper.fillRect(0,0,W,H)
+let sky=paper.createLinearGradient(0,0,0,H*.5);sky.addColorStop(0,dark?'#081431':'#579eda');sky.addColorStop(.8,dark?'#485581':'#ffe6c4');paper.fillStyle=sky;paper.fillRect(0,0,W,H)
 let horizon=H/2-zoom*tiltS/tiltC
 for(let j=0;j<2;j++){paper.fillStyle=dark?'#152337':j?'#72977e':'#8faeb2';paper.beginPath();paper.moveTo(0,horizon+4);for(let i=0;i<W+9;i+=8){let a=yaw+Math.atan((i-W/2)/zoom);paper.lineTo(i,horizon-zoom*(.11-.04*j+.035*sin(8*a+j*5)+.013*sin(a*22)+.008*cos(71*a)))}paper.lineTo(W,horizon+4);paper.fill()}
-paper.fillStyle=dark?'#203733':'#8eb363';paper.fillRect(0,horizon,W,H)
+paper.fillStyle=dark?'#576983':'#d3dfed';paper.fillRect(0,horizon,W,H)
 // The same georeferenced road polygons are drawn by the Canvas fallback.
 for(let layer of roadLayers)for(let {poly,cx,cy,rad,day,night} of layer){
  let dx=cx-camera[0],dy=cy-camera[1],d=dx*forward+dy*right;
  if(d< -rad-3||d>155+rad||Math.abs(dx*right-dy*forward)>W*.5/zoom*Math.max(0,d)+rad*2+10)continue;
  paint(clip(poly.map(p=>cameraPoint(...p))),dark?night:day)
 }
+groundShading()
 }
 function cameraPoint(a,b,z){a-=camera[0];b-=camera[1];z-=camera[2];let f=a*forward+b*right;return [a*right-b*forward,z*tiltC+f*tiltS,f*tiltC-z*tiltS]}
 function clip(poly){
@@ -74,8 +80,8 @@ let dx=x+m*co+n*si-camera[0],dy=y+n*co-m*si-camera[1],d=dx*forward+dy*right
 if(d< -4||d>155||Math.abs(dx*right-dy*forward)>W*.5/zoom*d+10)continue
 let poly=[convert(a),convert(b),convert(c)];if(poly.some(p=>p[2]<.18))poly=clip(poly);if(poly.length<3)continue;
 if(detail){let [u,v,w]=poly;let cross=(v[0]/v[2]-u[0]/u[2])*(w[1]/w[2]-u[1]/u[2])-(v[1]/v[2]-u[1]/u[2])*(w[0]/w[2]-u[0]/u[2]);if(cross<=0)continue}
-let f=Math.max(0,(d-28)/135),light=dark?.31+Math.max(0,.52-d/40):1
-let rgb=col[0]>1?[255,185,30]:col[1]>1?[255,22,22]:col[2]>1?[0,191,255]:col.map((v,i)=>Math.round(v*255*light*(1-f)+f*(dark?[29,45,65]:[195,208,203])[i]))
+let f=Math.max(0,(d-28)/135),light=dark?.53+Math.max(0,.42-d/54):1
+let rgb=col[0]>1?[255,211,137]:col[1]>1?[255,22,22]:col[2]>1?[0,191,255]:col.map((v,i)=>Math.round(v*255*light*(1-f)+f*(dark?[29,45,65]:[195,208,203])[i]))
 queue.push([d,poly,'rgb('+rgb.join(',')+')'])}}}
 function softEnd(){queue.sort((a,b)=>b[0]-a[0]);for(let [,p,c] of queue)paint(p,c);queue=[]}
 let prog,loc,attr;if(gl){
@@ -87,11 +93,11 @@ vec3 a=vec3(p.x*rot.y+p.y*rot.x,p.y*rot.y-p.x*rot.x,p.z)+move-eye;
 float f=dot(a.xy,dir),r=dot(a.xy,vec2(dir.y,-dir.x)),d=f*tilt.y-a.z*tilt.x;
 float zoom=min(1.52,aspect*2.15);gl_Position=vec4(r*zoom/aspect,(a.z*tilt.y+f*tilt.x)*zoom,1.0004*d-.2,d);
 vec3 fog=mix(vec3(.94,.88,.75),vec3(.07,.12,.21),night);
-vec3 light=mix(c,c*vec3(.19,.28,.44)+c*max(0.,1.-length(a.xy)/24.)*.57,night);
+vec3 light=mix(c,c*vec3(.40,.48,.66)+c*max(0.,1.-length(a.xy)/28.)*.39,night);
 if(c.r>1.)light=vec3(1.,.75,.22);
 if(c.b>1.)light=vec3(0.,.75,1.);
 if(c.g>1.)light=vec3(1.,.035,.035);
-col=light;depth=d;}`);
+if(c.r>1.&&c.g>1.)light=vec3(1.,.84,.52);col=light;depth=d;}`);
 shader(gl.FRAGMENT_SHADER,'precision mediump float;varying mediump vec3 col;varying mediump float depth;uniform float night;void main(){gl_FragColor=vec4(mix(col,mix(vec3(.79,.85,.85),vec3(.07,.12,.21),night),smoothstep(42.,340.,depth)),1.);}');gl.linkProgram(prog);gl.useProgram(prog);gl.enable(gl.DEPTH_TEST);
 loc=n=>gl.getUniformLocation(prog,n);attr=['p','c'].map(n=>gl.getAttribLocation(prog,n));}let mesh=[];
 const {sin,cos,hypot,PI}=Math;let seed=492;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
@@ -137,7 +143,7 @@ function roadRibbon(L,w,layer,c,night,offset=0){
  for(let i=1;i<edges.length;i++)surface(layer,[edges[i-1][0],edges[i][0],edges[i][1],edges[i-1][1]],c,night)
 }
 function roadCap(p,w,layer,c,night){surface(layer,Array.from({length:12},(_,i)=>[p[0]+w*cos(i*PI/6),p[1]+w*sin(i*PI/6)]),c,night)}
-box(0,0,-1,1500,1500,1,0x83a861);
+box(0,0,-1,1500,1500,1,0xd3dfed);
 for(let i=0;i<85;i++){let a=i*PI/42.5,x=390*sin(a),y=390*cos(a);for(let j=0;j<8;j++)face([[x,y,65+25*sin(a*7)+12*sin(a*17)],[x+120*cos(j*.786),y+120*sin(j*.786),0],[x+120*cos((j+1)*.786),y+120*sin((j+1)*.786),0]],0x557868)}
 for(let layer of [0,1])for(let [t,L] of roadData){
  const w=roadHalf(t)+(layer===0?roadShoulder(t):0),c=layer===0?0xc0c1b2:t===19?0xb7a58b:0x505c66,night=layer===0?'#394957':t===19?'#514c40':'#28374a';
@@ -178,12 +184,12 @@ for(let [t,ox,oy] of points){
 }
 function jobsNear(x,y){return [[1.5,-1.7],[77.5,36.7],[-68.7,84.9],[-10.3,-30.9]].some(([u,v])=>hypot(x-u,y-v)<10)}
 function house(x,y){
-if(jobsNear(x,y)||Math.max(Math.abs(x),Math.abs(y))>305||roadGap(x,y)<8.7||blocks.some(([a,b])=>Math.abs(a-x)<13&&Math.abs(b-y)<11)||visualProps.some(p=>Math.abs(p.x-x)<6+p.radius&&Math.abs(p.y-y)<5+p.radius))return;let h=3+rnd()*3,w=5,l=4;blocks.push([x,y,5.9,5]);box(x,y,0,10,8,h,[0xf1dfbb,0xeee7d7,0xf5c689,0xb7d1cb][Math.floor(rnd()*4)]);
-let roof=rnd()<.7?0xad4f35:0x455462;
+if((Math.abs(x-34)<26&&Math.abs(y+72)<24)||jobsNear(x,y)||Math.max(Math.abs(x),Math.abs(y))>305||roadGap(x,y)<8.7||blocks.some(([a,b])=>Math.abs(a-x)<13&&Math.abs(b-y)<11)||visualProps.some(p=>Math.abs(p.x-x)<6+p.radius&&Math.abs(p.y-y)<5+p.radius))return;let h=3+rnd()*3,w=5,l=4;blocks.push([x,y,5.9,5]);box(x,y,0,10,8,h,[0xf1dfbb,0xeee7d7,0xf5c689,0xb7d1cb][Math.floor(rnd()*4)]);
+let roof=rnd()<.7?0xd4dfed:0xb5c4db;
 for(let i of [-1,1]){
 face([[x+i*5,y-4,h],[x+i*5,y+4,h],[x+i*5,y,h+2.6]],0xe4dabf);
 face([[x-5.6,y+i*4.6,h-.15],[x+5.6,y+i*4.6,h-.15],[x+5.6,y,h+2.7],[x-5.6,y,h+2.7]],roof,i>0?.74:1);
-for(let j of [-2,2]){box(x+i*5,y+j,h-2, .12,1.4,1.3,0x355364);box(x+j*1.5,y+i*4,h-2,1.5,.1,1.3,0x355364)}
+for(let j of [-2,2]){box(x+i*5,y+j,h-2, .12,1.4,1.3,amber);box(x+j*1.5,y+i*4,h-2,1.5,.1,1.3,amber)}
 box(x+i*5,y,0,.13,1.1,2.1,0x694533)}
 box(x+3,y+1,h,.8,.8,3.2,0x8e634c)}
 // Fictional buildings are now placed along the real road curves, clear of the pavement and props.
@@ -201,7 +207,7 @@ for(let [id,[t,L]] of roadData.entries()){
 }
 for(let i=0;i<850;i++){
  let x=rnd()*620-310,y=rnd()*620-310;
- if(roadGap(x,y)<4||blocks.some(([a,b])=>Math.abs(a-x)<7&&Math.abs(b-y)<6)||visualProps.some(p=>hypot(p.x-x,p.y-y)<2+p.radius)||jobsNear(x,y))continue;
+ if((Math.abs(x-34)<22&&Math.abs(y+72)<22)||roadGap(x,y)<4||blocks.some(([a,b])=>Math.abs(a-x)<7&&Math.abs(b-y)<6)||visualProps.some(p=>hypot(p.x-x,p.y-y)<2+p.radius)||jobsNear(x,y))continue;
  let h=4+rnd()*8;
  box(x,y,0,.42,.42,h*.55,0x725542);for(let j=0;j<7;j++){let t=2*PI/7,r=h*.25;face([[x+r*sin(t*j),y+r*cos(t*j),h*.24],[x+r*sin(t*(j+1)),y+r*cos(t*(j+1)),h*.24],[x,y,h]],j%2?0x29664b:0x377c54,.72+rnd()*.4)}
 }
@@ -215,6 +221,73 @@ for(let [t,v,L] of lines){if(!overlay&&t>=25)continue;
 for(let i=1;i<L.length;i++){let a=L[i-1],b=L[i],h=t>=25?.14:8;
 if(overlay)beam([...a,h],[...b,h],.18,v==47?red:v==54||v==25?blue:0x949494);
 else{let m=[(a[0]+b[0])/2,(a[1]+b[1])/2,8-Math.min(.85,hypot(b[0]-a[0],b[1]-a[1])*.016)];beam([...a,h],m,.045,0x252f39);beam(m,[...b,h],.045,0x252f39)}}}}
+
+// Winter market on the open lot south of the road. World coordinates stay unchanged.
+const lights=[],warm=[2,2,0],market=[34,-70];
+function bulb(a,b,z,size=.1,c=warm){box(a,b,z,size,size,size,c);lights.push([a,b,z,size,c])}
+for(let j=0;j<16;j++)for(let i=0;i<8;i++){
+ let a=14+i*5,b=-90+j*2;
+ surface(0,[[a,b],[a+5,b],[a+5,b+2],[a,b+2]],(i+j)%2?0x9ca5b0:0xa2abb5,(i+j)%2?'#46516a':'#48546d')
+}
+for(let j=0;j<46;j++){
+ let b=-86+j*.58;
+ surface(1,[[20,b],[48,b],[48,b+.017],[20,b+.017]],0x818b9b,'#3f4a61');
+ for(let i=0;i<16;i++){
+  let a=20+i*1.76+.88*(j%2);
+  surface(1,[[a,b],[a+.018,b],[a+.018,b+.58],[a,b+.58]],0x8e9ba8,'#414d64')
+ }
+}
+function facade(a,b,w,h,c){
+ blocks.push([a,b,w/2+.5,3.55]);box(a,b,0,w,6,h,c);
+ box(a,b,h-.35,w+.4,6.35,.35,0xf6e6c6);
+ box(a,b,3.1,w+.2,6.22,.22,0xddd2bb);
+ for(let f of [-1,1])face([[a-w/2-.4,b+3.45*f,h],[a+w/2+.4,b+3.45*f,h],[a+w/2+.4,b,h+2.6],[a-w/2-.4,b,h+2.6]],0xc3d0e7);
+ for(let k=-w/2+1.4;k<w/2;k+=2.7){
+  for(let z=1;z<h-1.6;z+=3.2){
+   box(a+k,b-3.04,z,1.36,.1,1.84,0x44332f);box(a+k,b-3.11,z+.1,1.16,.06,1.6,(Math.floor(k+z)%4===0)?0x324359:warm);
+   box(a+k,b-3.17,z,.075,.05,1.8,0x513e36);box(a+k,b-3.18,z+1.15,1.2,.06,.085,0x513e36);box(a+k,b-3.18,z-.06,1.55,.29,.12,0xffefd7)
+  }
+ }
+ for(let k=-w/2+.3;k<w/2;k+=.85)bulb(a+k,b-3.32,3.4,.09)
+}
+facade(21,-56,13,7.3,0xe7b791);facade(34,-56,13,8,0xf9d699);facade(47,-56,13,7.4,0xd3987c);
+box(32,-55,8,4,4,5.6,0xffdb9b);box(32,-55,13.4,4.6,4.6,.35,0xede2c9);
+for(let i=0;i<4;i++){let p=[[-2.4,-2.4],[2.4,-2.4],[2.4,2.4],[-2.4,2.4]],pt=j=>[32+p[j%4][0],-55+p[j%4][1],13.75];face([pt(i),pt(i+1),[32,-55,18]],0x687c98,.75+i*.06)}
+bulb(32,-55,18,.24);
+face(Array.from({length:24},(_,i)=>[32+1.17*cos(i*PI/12),-57.1,11.67+1.17*sin(i*PI/12)]),warm);
+box(32,-57.15,11.65,.085,.05,.91,0x28344a);box(32.37,-57.15,11.65,.8,.05,.09,0x28344a);
+for(let side of [-1,1]){
+ let a=34+side*17;
+ for(let j=0;j<3;j++){
+  let b=-65-j*9;blocks.push([a,b,3.55,4.7]);box(a,b,0,6,9,7,[0xd6ac91,0xeac690,0xbb948a][j]);box(a,b,7,6.6,9.3,.52,0xc3d6e8);
+  for(let q of [-3,0,3])for(let z of [1,4.4]){box(a-side*3.06,b+q,z,.14,1.45,1.8,warm);box(a-side*3.15,b+q,z,.08,.08,1.84,0x382f2c)}
+ }
+}
+for(let [a,b] of [[22,-73],[46,-73],[23,-61],[45,-61]]){
+ box(a,b,0,.14,.14,4.2,0x293449);box(a,b,0,.4,.4,.48,0x30374a);bulb(a,b,4,.39);box(a,b,4.4,.56,.56,.14,0x212c3c)
+}
+for(let b of [-61,-69,-78])for(let i=0;i<36;i++){let a=20+i*.8,z=5.1+1.6*((a-34)/14)**2;beam([a,b,z],[a+.8,b,5.1+1.6*((a+.8-34)/14)**2],.025,0x363744);bulb(a,b,z-.12,.105)}
+// Decorated spruce
+box(38.1,-69,0,.48,.48,2,0x593a29);
+for(let j=0;j<7;j++){
+ let z=.52+j*.82,R=2.3-j*.27;
+ for(let i=0;i<16;i++){
+  let edge=k=>[38.1+R*cos(k*PI/8),-69+R*sin(k*PI/8),z+.14*(k%2)];
+  face([edge(i),edge(i+1),[38.1,-69,z+2.7]],i%2?0x195045:0x206052);
+  let u=(i+j*.5)*PI/8;bulb(38.1+R*cos(u),-69+R*sin(u),z+.17+.12*sin(3*u),.125,i%4===0?red:warm)
+ }
+}
+for(let k=0;k<10;k++){let star=i=>[38.1+(i%2?.24:.58)*sin(i*PI/5),-69,8.25+(i%2?.24:.58)*cos(i*PI/5)];face([[38.1,-69,8.25],star(k),star(k+1)],warm)}
+lights.push([38.1,-69,8.25,.42,warm]);
+blocks.push([38.1,-69,1.65,1.65]);
+for(let a of [26,43]){
+ box(a,-63,0,4.2,2.5,1.1,0x975032);box(a,-62,1,4.2,.2,2.1,0x783822);
+ for(let f of [-1,1])box(a+f*2,-64,1,.13,.13,2.15,0x633924);
+ box(a,-63,3,4.8,3.2,.24,0xa63539);box(a,-63,3.24,4.9,3.25,.12,0xe3ebfa);
+ for(let i=-2;i<=2;i+=.5)bulb(a+i,-64.55,2.89,.12);
+ blocks.push([a,-63,2.4,1.55])
+}
+
 cables(false);const scene=bake();cables(true);for(let [,x,y] of points)box(x,y,1.35,.27,.27,.27,red);const overlay=bake();
 const ink=0x202c38,yellow=0xffb71d;
 box(0,0,.37,2.1,4.6,.88,yellow);box(0,.35,1.25,1.93,2.22,.96,0x214154);box(0,.35,2.2,2.07,2.34,.13,yellow);
@@ -296,8 +369,78 @@ function worker(x,y,dir,z){
  limbs(x,y,dir,z)
 }
 for(let s of [-1,1]){box(s*.45,0,0,.08,.08,1.5,ink)}box(0,0,1,1.25,.14,.42,yellow);for(let i=-2;i<=2;i++)box(i*.24,0,1,.12,.15,.42,ink);const marker=bake()
-let x,y,r,v,car,walk,job,done,score,dark=false,show=false,keys={},timeout,clock=0;
-const jobs=[[1.5,-1.7,'Preglej oznako droga'],[77.5,36.7,'Preveri stanje po vetru'],[-68.7,84.9,'Popiši poškodbo'],[-10.3,-30.9,'Zaključi obhod']];
+
+// Local residents and two-wheeler
+const people=[ [32,-71,'Nika'],[26,-65.4,'Jure'],[43,-65.4,'Maja'],[28,-71],[30,-68],[42,-73],[23,-76],[34,-62],[46,-76],[37,-83],[25,-81] ];
+const coats=[0xa33b47,0x36688b,0x419880,0x695578,0xd78f39];
+const guests=coats.map(c=>{
+ for(let f of [-1,1]){box(.105*f,0,.04,.16,.18,.81,navy);box(.105*f,.04,.03,.18,.26,.12,boot);box(f*.255,0,.86,.13,.2,.53,c)}
+ loft([[0,0,.71,.24,.155],[0,0,1.31,.23,.145],[0,0,1.44,.15,.11]],c,9);
+ oval(0,0,1.57,.132,.122,.168,skin,8);oval(0,0,1.69,.146,.14,.12,c,8);beltLine(1.38,.19,.15,.09,0xefdfc8);
+ return bake(true)
+});
+for(let f of [-1,1]){
+ let a=f*.63;
+ for(let [rad,xx,col] of [[.245,.085,0x202431],[.15,.095,0x84929c],[.075,.106,navy]])for(let side of [-1,1])
+ face(Array.from({length:18},(_,i)=>[side*xx,a+rad*cos(i*PI/9),.29+rad*sin(i*PI/9)]),col)
+ box(f*.25,.45,.95,.34,.06,.065,boot)
+}
+box(0,0,.31,.4,1.18,.13,0x242936);box(0,-.4,.42,.49,.79,.34,0xe03032);box(0,-.39,.76,.44,.74,.1,boot);
+loft([[0,.5,.38,.2,.13],[0,.54,.73,.265,.14],[0,.46,1.02,.185,.12]],0xf03635,12);
+box(0,.605,.83,.25,.07,.155,warm);box(0,-.81,.59,.31,.04,.105,red);
+const scooter=bake();
+for(let f of [-1,1]){
+ loft([[f*.18,.18,.43,.075,.09],[f*.18,.16,.78,.092,.1],[f*.13,-.22,.91,.11,.14]],navy,10);
+ box(f*.18,.23,.42,.16,.27,.11,boot);
+ loft([[f*.28,.43,.97,.07,.07],[f*.26,.08,1.1,.078,.09],[f*.195,-.175,1.34,.08,.105]],jacket,10);
+ oval(f*.28,.43,.98,.08,.08,.074,glove,8)
+}
+const rider=bake(true);
+let riding=false,euros=0,meal=false;
+function ride(){
+ if(!walk)return;
+ riding=!riding;clearInput();$('ride').textContent=riding?'Sestopi':'Skuter';camDist=riding?5.2:3.9
+}
+$('ride').onclick=ride;
+function groundShading(){
+ if(distance(market)>32)return;
+ const shade=(a,b,w,h,color)=>{
+  let poly=Array.from({length:16},(_,i)=>cameraPoint(a+w*cos(i*PI/8),b+h*sin(i*PI/8),.04));
+  paint(clip(poly),color)
+ };
+ if(dark)for(let [a,b] of [[22,-73],[46,-73],[26,-65],[43,-65],[38,-69],[32,-71]]){
+  for(let k=8;k>0;k--)shade(a,b,k*.68,k*.62,'rgba(255,182,98,.033)')
+ }
+ for(let [a,b] of people.slice(0,3))shade(a,b,.43,.28,'#0d162a66');
+ if(walk)shade(x,y,.42,.31,'#0d162a66')
+}
+function winterFX(now,eye){
+ let scale=Math.min(H*.76,W*1.075);
+ function project(a,b,h){
+  let dx=a-eye[0],dy=b-eye[1],f=dx*sin(yaw)+dy*cos(yaw),d=f*tiltC-(h-eye[2])*tiltS;
+  if(d<.6||d>65)return null;
+  let u=W/2+scale*(dx*cos(yaw)-dy*sin(yaw))/d,q=H/2-scale*((h-eye[2])*tiltC+f*tiltS)/d;
+  return u<0||u>W||q<0||q>H?null:[u,q,d]
+ }
+ ui.save();
+ if(dark&&distance(market)<22){
+  ui.globalCompositeOperation='lighter';
+  for(let [a,b,z,size,col] of lights){
+   let p=project(a,b,z);if(!p)continue;
+   let [u,q,d]=p,R=Math.min(80,scale*size*3.1/d);if(R<2)continue;
+   let g=ui.createRadialGradient(u,q,0,u,q,R);g.addColorStop(0,col===red?'#ff3e2888':'#ffb95898');g.addColorStop(.24,'#ff912a36');g.addColorStop(1,'#ff9b3600');ui.fillStyle=g;ui.fillRect(u-R,q-R,2*R,2*R)
+  }
+  ui.globalCompositeOperation='source-over'
+ }
+ let time=now/1000;
+ for(let i=0;i<Math.min(240,W*H/2400);i++){
+  let speed=20+i*37%55,u=((i*197.3+time*8+9*sin(time+i)-yaw*W/PI+W*3)%W+W)%W,q=(i*127.51+time*speed)%H;
+  ui.fillStyle=i%3?'#f0f7ff99':'#ffffffdd';ui.beginPath();ui.arc(u,q,.5+(speed-20)*.024,0,PI*2);ui.fill()
+ }
+ ui.restore()
+}
+let x,y,r,v,car,walk,job,done,score,dark=true,show=false,keys={},timeout,clock=0;
+const jobs=[[32,-71,'Pogovori se z Niko'],[26,-65.4,'Prevzemi burek pri Juretu'],[43,-65.4,'Odnesi burek Maji'],[1.5,-1.7,'Preglej oznako droga'],[77.5,36.7,'Preveri stanje po vetru'],[-68.7,84.9,'Popiši poškodbo'],[-10.3,-30.9,'Zaključi obhod']];
 let sx=0,sy=0,steer=0,side=0,facing=0,stickId=null,lookId=null,lastX=0,camDist=9;
 const held=new Map(),stick=$('stick'),knob=$('knob');
 let sensitivity=1;
@@ -317,28 +460,45 @@ keys={};held.clear();stickId=lookId=null;sx=sy=steer=side=v=0;facing=r||0;knob.s
 $('brake').classList.remove('on');document.querySelectorAll('[data-k]').forEach(b=>b.classList.remove('on'));
 document.body.classList.toggle('foot',!!walk)
 }
-function restart(){[x,y]=start;v=job=score=0;r=yaw=startHeading;walk=done=false;holdView=0;pitch=.22;zoomScale=1;clearInput();camDist=9;car=[x,y,r];$('score').textContent='0 točk';$('exit').textContent='Izstopi';$('status').textContent='';$('modal').close()}
+function restart(){[x,y]=start;v=job=score=euros=0;r=yaw=0;walk=true;done=riding=meal=false;$('ride').textContent='Skuter';holdView=0;pitch=.22;zoomScale=1;clearInput();camDist=3.9;car=[...start,startHeading];x=34;y=-77;pitch=.062;$('score').textContent='0 €';$('exit').textContent='Vstopi';$('status').textContent='';$('modal').close()}
 restart()
 function toast(t){clearTimeout(timeout);$('status').textContent=t;timeout=setTimeout(()=>$('status').textContent='',2900)}
 function distance(a){return hypot(x-a[0],y-a[1])}
 function blocked(a,b){return Math.max(Math.abs(a),Math.abs(b))>294||blocks.some(([u,w,c,d])=>Math.abs(u-a)<c&&Math.abs(w-b)<d)}
-function exitCar(){if(!walk){if(Math.abs(v)>1.6)return toast('Najprej ustavi vozilo.');let s=[1,-1].find(i=>!blocked(x+2*i*cos(r),y-2*i*sin(r)));if(!s)return toast('Poišči več prostora za izstop.');car=[x,y,r];walk=true;x+=s*2*cos(r);y-=s*2*sin(r);$('exit').textContent='Vstopi'}else{[x,y,r]=car;walk=false;$('exit').textContent='Izstopi';toast('Vrnitev v vozilo')}yaw=r;pitch=.21;holdView=0;clearInput();camDist=walk?3.9:9}
-function action(){if(done){restart();return}if(!walk)return toast('Ustavi in izstopi pri rumeni oznaki.');if(distance(jobs[job])>4)return toast('Približaj se oznaki na manj kot 4 m.');score+=100;$('score').textContent=score+' točk';if(job===jobs.length-1){done=true;popup('Izmena končana','<p>Vse štiri lokacije si pregledal. Zbral si 400 točk.</p>')}else{job++;toast('Pregled zabeležen · +100 točk')}}
+function exitCar(){riding=false;$('ride').textContent='Skuter';if(!walk){if(Math.abs(v)>1.6)return toast('Najprej ustavi vozilo.');let s=[1,-1].find(i=>!blocked(x+2*i*cos(r),y-2*i*sin(r)));if(!s)return toast('Poišči več prostora za izstop.');car=[x,y,r];walk=true;x+=s*2*cos(r);y-=s*2*sin(r);$('exit').textContent='Vstopi'}else{[x,y,r]=car;walk=false;$('exit').textContent='Izstopi';toast('Vrnitev v vozilo')}yaw=r;pitch=.21;holdView=0;clearInput();camDist=walk?3.9:9}
+function action(){
+ if(done){restart();return}
+ if(!walk)return toast('Ustavi in izstopi pri rumeni oznaki.');
+ if(distance(jobs[job])>4)return toast(jobs[job][2]+' · še '+Math.ceil(distance(jobs[job]))+' m');
+ if(riding)ride();
+ if(job<3){
+  let dialog=[
+   ['Nika · dežurna služba','Maja je že od jutra na terenu. Ji odneseš večerjo? Jure te čaka pri levi stojnici.'],
+   ['Jure · okrepčevalnica','En vroč burek za Majo! Na drugi strani trga je, pri desni stojnici.'],
+   ['Maja · terenska ekipa','Hvala za večerjo! Na karti sem ti označila štiri mesta za pregled po vetru. Do prvega se lahko odpelješ s skuterjem ali s službenim vozilom.']
+  ][job];
+  meal=job===1;let reward=job===2?20:0;euros+=reward;job++;
+  $('score').textContent=euros+' €';popup(dialog[0],'<p>'+dialog[1]+'</p><p><b>'+(reward?'+20 € · ':meal?'Burek prevzet · ':'')+jobs[job][2]+'</b></p>');$('controls').hidden=true;return
+ }
+ score+=100;euros+=25;$('score').textContent=euros+' €';
+ if(job===jobs.length-1){done=true;popup('Izmena končana','<p>Večerja dostavljena, vsi štirje pregledi opravljeni. Zbral si '+score+' točk in zaslužil '+euros+' €.</p>')}
+ else{job++;toast('Pregled zabeležen · +25 €')}
+}
 function popup(title,html,map=false){clearInput();$('controls').hidden=map||done&&title==='Izmena končana';$('title').textContent=title;$('desc').innerHTML=html;$('large').hidden=!map;$('large').style.display=map?'block':'none';if(map)drawMap($('large'),true);$('modal').showModal()}
 function mapOpen(){popup('Novo mesto · omrežje','<p><b style="color:#00bfff">━ NN</b>　<b style="color:#ff6464">━ SN　● Točke</b>　<span style="color:#bbb">┄ Drugo</span><br>Sive črte so ceste. Rumena tarča označuje nalogo, bela puščica tvoj položaj. Sever je zgoraj.</p><small>GURS · ZK GJI · omrežje 12. 12. 2026 · ceste 28. 12. 2026 · CC BY 4.0</small><p>Izsek 600 × 600 m. Osi cest in električno omrežje so iz javnega katastra GURS. Širine in višine cest, stavbe, teren in naloge so ponazoritev. 3D objekti so po potrebi umaknjeni iz vozišča; rdeče točke na karti ostanejo na dejanskih koordinatah. Samo za igro.</p>',true)}
-$('info').onclick=()=>popup('Dežurna izmena','<p>Obišči štiri rumene oznake. Pri vsaki ustavi, izstopi in se peš približaj na 4 m. Pritisni <b>Preglej</b> za 100 točk.</p><p>Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Spusti palico za ustavljanje. Zavoro uporabi za takojšnje ustavljanje. Podrsaj po prostem delu zaslona levo ali desno za poln zasuk kamere, gor ali dol za nagib. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok. Pritisni <b>Vstopi</b> kjerkoli za takojšnjo vrnitev v parkirano vozilo.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto.</p><p>Ceste in električno omrežje prikazujejo javni izsek GURS. Širine cest, višine, stavbe, teren in dogodki so ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
+$('info').onclick=()=>popup('Dežurna izmena','<p>Najprej na trgu poišči Niko, prevzemi burek in ga dostavi Maji. Nato obišči štiri rumene oznake. Pri vsaki ustavi, izstopi in se peš približaj na 4 m. Pritisni <b>Preglej</b> za 100 točk.</p><p>Skuter prikličeš z gumbom Skuter ali tipko Q. Krmiliš ga kot pri hoji. Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Spusti palico za ustavljanje. Zavoro uporabi za takojšnje ustavljanje. Podrsaj po prostem delu zaslona levo ali desno za poln zasuk kamere, gor ali dol za nagib. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok. Pritisni <b>Vstopi</b> kjerkoli za takojšnjo vrnitev v parkirano vozilo.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto.</p><p>Ceste in električno omrežje prikazujejo javni izsek GURS. Širine cest, višine, stavbe, teren in dogodki so ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
 $('close').onclick=()=>$('modal').close();$('reset').onclick=restart;$('mini').onclick=mapOpen;$('mini').onkeydown=e=>{if(e.key==='Enter')mapOpen()};$('act').onclick=action;$('exit').onclick=exitCar;
 $('grid').onclick=()=>{show=!show;$('grid').classList.toggle('on',show);toast(show?'Omrežje GURS · vključeni podzemni vodi':'Običajni pogled')};$('night').onclick=()=>{dark=!dark;$('night').textContent=dark?'Dan':'Noč'}
 const key=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}[e.key]||e.key.toLowerCase());
 onkeydown=e=>{if($('modal').open)return;let k=key(e);if(walk&&['ArrowLeft','ArrowRight'].includes(e.key))k=e.key;
-if(e.key.startsWith('Arrow'))e.preventDefault();if(e.code==='Space'&&walk){e.preventDefault();jump();return}if(e.repeat)return;keys[k]=true;if(k=='e')exitCar();if(k=='f')action();if(k=='m')mapOpen()};
+if(e.key.startsWith('Arrow'))e.preventDefault();if(e.code==='Space'&&walk){e.preventDefault();jump();return}if(e.repeat)return;keys[k]=true;if(k=='q')ride();if(k=='e')exitCar();if(k=='f')action();if(k=='m')mapOpen()};
 onkeyup=e=>{keys[key(e)]=false;keys[e.key]=false};onblur=clearInput;document.addEventListener('visibilitychange',clearInput);
 function bindPointer(el,start,move,release,useNativeTouch=false){
 const skip=e=>useNativeTouch&&nativeTouch&&e.pointerType==='touch';
 el.onpointerdown=e=>{if(skip(e)||e.button!==0||start(e)===false)return;e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch{}};
 el.onpointermove=e=>{if(!skip(e)&&move)move(e)};el.onlostpointercapture=el.onpointercancel=el.onpointerup=e=>{if(!skip(e))release(e)};el.oncontextmenu=e=>e.preventDefault()
 }
-function jump(){if(walk&&jumpZ===0&&jumpV===0)jumpV=5.6}
+function jump(){if(walk&&!riding&&jumpZ===0&&jumpV===0)jumpV=5.6}
 $('jump').onpointerdown=e=>{e.preventDefault();jump()};
 const clamp=(a,b,c)=>Math.min(c,Math.max(b,a));
 // Fixed joystick, pointer ownership and a broad usable response curve.
@@ -424,8 +584,8 @@ function movePlayer(dt){
  if(walk){
   yaw+=(+down('ArrowRight')-down('ArrowLeft'))*dt*1.95;r=yaw;
   let forward=(+down('w')-down('s'))||sy,mag=Math.max(1,hypot(turn,forward));
-  v=approach(v,forward*3.8/mag,dt*(forward?31:55));
-  side=approach(side,turn*3.8/mag,dt*(turn?31:55));
+  let pace=riding?8.8:3.8;v=approach(v,forward*pace/mag,dt*(forward?31:55));
+  side=approach(side,turn*pace/mag,dt*(turn?31:55));
   if(hypot(v,side)>.07){let delta=yaw+Math.atan2(side,v)-facing;facing+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-22*dt))}
   jumpV-=13*dt;jumpZ=Math.max(0,jumpZ+jumpV*dt);if(!jumpZ)jumpV=0
  }else{
@@ -476,14 +636,22 @@ let dt=Math.min(.16,Math.max(0,(now-clock)/1000));clock=now;requestAnimationFram
 for(let left=dt;left>0;left-=1/60)movePlayer(Math.min(left,1/60));
 if(!walk)car=[x,y,r];
 let dist=distance(jobs[job]),angle=Math.atan2(jobs[job][0]-x,jobs[job][1]-y)-yaw;
-$('arrow').style.transform='rotate('+angle+'rad)';$('range').textContent=done?'KONEC IZMENE':'NALOGA '+(job+1)+'/4  ·  '+Math.round(dist)+' M';$('mission').textContent=done?'Vsi pregledi opravljeni':dist>12?jobs[job][2]:!walk?'Ustavi in izstopi':dist>4?'Pojdi do oznake':'Potrdi pregled';$('act').textContent=done?'Nova igra':walk?'Preglej':'Naloga';$('speed').textContent=Math.round(hypot(v,side)*3.6);$('unit').textContent=walk?'PEŠ':v<0?'R · KM/H':'KM/H';
-tiltC=cos(pitch);tiltS=sin(pitch);let wanted=(walk?3.9:9)*zoomScale*tiltC;
+$('arrow').style.transform='rotate('+angle+'rad)';$('range').textContent=done?'KONEC IZMENE':'NALOGA '+(job+1)+'/'+jobs.length+'  ·  '+Math.round(dist)+' M';$('mission').textContent=done?'Vsi pregledi opravljeni':job<3||dist>12?jobs[job][2]:!walk?'Ustavi in izstopi':dist>4?'Pojdi do oznake':'Potrdi pregled';$('act').textContent=done?'Nova igra':walk?(job<3?'Pogovor':'Preglej'):'Naloga';$('speed').textContent=Math.round(hypot(v,side)*3.6);$('unit').textContent=walk?(riding?'KM/H':'PEŠ'):v<0?'R · KM/H':'KM/H';
+tiltC=cos(pitch);tiltS=sin(pitch);let wanted=(walk?(riding?5.2:3.9):9)*zoomScale*tiltC;
 for(let d=.6;d<wanted;d+=.3){let cx=x-d*sin(yaw),cy=y-d*cos(yaw);if(blocks.some(([u,w,c,h])=>Math.abs(u-cx)<c-.5&&Math.abs(w-cy)<h-.5)){wanted=Math.max(.45,d-.3);break}}
 camDist=Math.min(wanted,camDist+dt*6);let back=camDist,eye=[x-back*sin(yaw),y-back*cos(yaw),(walk?1.14+jumpZ*.55:2.6)+back*Math.tan(pitch)];
 if(!gl)softStart(eye);else{gl.clearColor(...(dark?[.054,.097,.18]:[.48,.77,.94]),1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3fv(loc('eye'),eye);gl.uniform2f(loc('tilt'),tiltS,tiltC);gl.uniform2f(loc('dir'),sin(yaw),cos(yaw));gl.uniform1f(loc('aspect'),W/H);gl.uniform1f(loc('night'),+dark);}
-scene();if(show)overlay();if(!vehicleObscures(eye))truck(...car);if(walk)worker(x,y,facing,jumpZ);if(!done)marker(...jobs[job].slice(0,2));
-if(!gl)softEnd();ui.clearRect(0,0,W,H);
+scene();if(show)overlay();if(!vehicleObscures(eye))truck(...car);if(walk){
+ if(riding){scooter(x,y,facing);rider(x,y,facing);workerBody(x-.2*sin(facing),y-.2*cos(facing),facing,-.07)}
+ else worker(x,y,facing,jumpZ)
+}
+if(distance(market)<100)people.forEach(([a,b],i)=>{
+ let walkBy=i>2?sin(now*.00068+i)*1.75:0;
+ guests[i%5](a+walkBy,b,i<3?Math.atan2(x-a,y-b):cos(now*.00068+i)>0?PI/2:-PI/2,i>2?.028*Math.abs(sin(now*.006+i)):0)
+});
+if(!done&&job>=3)marker(...jobs[job].slice(0,2));
+if(!gl)softEnd();ui.clearRect(0,0,W,H);winterFX(now,eye);
 function tag(pos,h,label,col){let dx=pos[0]-eye[0],dy=pos[1]-eye[1],f=dx*sin(yaw)+dy*cos(yaw),d=f*tiltC-(h-eye[2])*tiltS;if(d<=0)return;let u=W/2+Math.min(H*.76,W*1.075)*(dx*cos(yaw)-dy*sin(yaw))/d,q=H/2-Math.min(H*.76,W*1.075)*((h-eye[2])*tiltC+f*tiltS)/d;ui.fillStyle=col;ui.beginPath();ui.moveTo(u,q);ui.lineTo(u-7,q-11);ui.lineTo(u+7,q-11);ui.fill();ui.beginPath();ui.roundRect(u-34,q-38,68,28,8);ui.fill();ui.font='bold 14px system-ui';ui.textAlign='center';ui.fillStyle='#132334';ui.fillText(label,u,q-19)}
-if(!done)tag(jobs[job],2.2+.22*sin(now*.003),Math.round(dist)+' m','#ffcf42');if(walk&&distance(car)>5)tag(car,2.9,'Avto','#fff');if(now-lastMap>=90){drawMap($('mini'),false);lastMap=now}}
+if(!done)tag(jobs[job],2.2+.12*sin(now*.003),job<3&&dist<25?people[job][2]:Math.round(dist)+' m','#ffcf42');if(walk&&distance(car)>5)tag(car,2.9,'Avto','#fff');if(now-lastMap>=90){drawMap($('mini'),false);lastMap=now}}
 requestAnimationFrame(frame)
 </script></html>

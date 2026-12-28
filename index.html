@@ -49,9 +49,12 @@ let sky=paper.createLinearGradient(0,0,0,H*.5);sky.addColorStop(0,dark?'#061329'
 let horizon=H/2-zoom*tiltS/tiltC
 for(let j=0;j<2;j++){paper.fillStyle=dark?'#152337':j?'#72977e':'#8faeb2';paper.beginPath();paper.moveTo(0,horizon+4);for(let i=0;i<W+9;i+=8){let a=yaw+Math.atan((i-W/2)/zoom);paper.lineTo(i,horizon-zoom*(.11-.04*j+.035*sin(8*a+j*5)+.013*sin(a*22)+.008*cos(71*a)))}paper.lineTo(W,horizon+4);paper.fill()}
 paper.fillStyle=dark?'#203733':'#8eb363';paper.fillRect(0,horizon,W,H)
-for(let k=0;k<2;k++)for(let v of k?cross:roads)for(let [s,w,col] of [[0,5.5,dark?'#445261':'#c6c3ad'],[0,4,dark?'#29354a':'#566373'],[-3.65,.06,'#ddddcd'],[3.65,.06,'#ddddcd'],[0,.07,'#ffffff']]){
-let at=(a,b)=>cameraPoint(k?a:v+b,k?v+b:a,.05)
-for(let i=-270;i<270;i+=s||w>1?540:7){let end=i+(s||w>1?540:3);if(end-i<4){let a=(i+end)*.5,dx=(k?a:v+s)-camera[0],dy=(k?v+s:a)-camera[1],d=dx*forward+dy*right;if(d< -4||d>155||Math.abs(dx*right-dy*forward)>W*.5/zoom*Math.max(0,d)+8)continue}let poly=clip([at(i,s-w),at(end,s-w),at(end,s+w),at(i,s+w)]);paint(poly,col)}}
+// The same georeferenced road polygons are drawn by the Canvas fallback.
+for(let layer of roadLayers)for(let {poly,cx,cy,rad,day,night} of layer){
+ let dx=cx-camera[0],dy=cy-camera[1],d=dx*forward+dy*right;
+ if(d< -rad-3||d>155+rad||Math.abs(dx*right-dy*forward)>W*.5/zoom*Math.max(0,d)+rad*2+10)continue;
+ paint(clip(poly.map(p=>cameraPoint(...p))),dark?night:day)
+}
 }
 function cameraPoint(a,b,z){a-=camera[0];b-=camera[1];z-=camera[2];let f=a*forward+b*right;return [a*right-b*forward,z*tiltC+f*tiltS,f*tiltC-z*tiltS]}
 function clip(poly){
@@ -97,18 +100,85 @@ function face(v,c,s=1){let rgb=color(c).map(n=>n*s);for(let i=2;i<v.length;i++)f
 function box(x,y,z,w,l,h,c){let a=x-w/2,b=x+w/2,d=y-l/2,e=y+l/2,v=[[a,d,z],[b,d,z],[b,e,z],[a,e,z]],u=v.map(([x,y])=>[x,y,z+h]);face(u,c);for(let i=0;i<4;i++){let j=(i+1)%4;face([v[i],v[j],u[j],u[i]],c,[.87,.67,.76,.96][i])}}
 function beam(a,b,w,c){let dx=b[0]-a[0],dy=b[1]-a[1],l=hypot(dx,dy)||1;for(let off of [[dy*w/l,-dx*w/l,0],[0,0,w]])face([a,b,b.map((v,i)=>v+off[i]),a.map((v,i)=>v+off[i])],c)}
 function bake(detail=false){if(!gl)return softBake(detail);let buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh),gl.STATIC_DRAW);let n=mesh.length/6;mesh=[];return (x=0,y=0,r=0,z=0)=>{gl.uniform3f(loc('move'),x,y,z);gl.uniform2f(loc('rot'),sin(r),cos(r));gl.bindBuffer(gl.ARRAY_BUFFER,buf);attr.forEach((v,i)=>{gl.enableVertexAttribArray(v);gl.vertexAttribPointer(v,3,gl.FLOAT,false,24,i*12)});gl.drawArrays(gl.TRIANGLES,0,n)}}
-const start=[-4,-135],roads=[-184,-94,-4,86,176],cross=[-180,-95,-10,75,160],blocks=[],amber=[2,2,2],red=[0,2,0],blue=[0,0,2];
+// Public GURS ZK GJI LINIJE_CESTE_G, retrieved 28.12.2026.
+ // EPSG:3794 local origin E=513500, N=73000 (all 450 existing electricity
+ // points matched against the source archive). Simplified by at most 0.28 m.
+const roadData=[[10,[[-18.9,-32.4],[27.9,-44.1]]],[12,[[-73.7,320.4],[-69.4,322.2],[-62,327.3],[-44.7,344.4],[-39.7,350.3],[-24.4,371.2]]],[10,[[27.9,-44.1],[42.8,-32.2],[115,34.4]]],[10,[[128.1,162],[135,163.3],[138.5,165],[149.7,172.1],[153.3,173.5],[155.4,173.4],[157.3,172.7],[158.6,171.9],[159.9,170.3],[172.8,146.5],[173.3,142.4],[172.8,140.7],[170.6,138.4],[163.2,134],[150,124.6]]],[6,[[185.9,338.1],[255.9,302.6],[269,297.2],[278.1,294.6],[296.3,292.2],[305.6,292.8]]],[6,[[305.6,292.8],[313.8,293.4],[328.4,295.4]]],[6,[[328.4,295.4],[342.7,297.3]]],[13,[[-225.5,320.1],[-225.7,312],[-224.8,297.1],[-222.3,282.7],[-218.2,267.9],[-212.5,254.6]]],[13,[[-188.2,215.2],[-162.7,176.3]]],[13,[[-319.1,-79.2],[-280,-116.8]]],[10,[[-212.5,254.6],[-221,249.4],[-249.4,223.4],[-265.8,210.5],[-272.9,205.6],[-275,204.6],[-277.7,204.1],[-280.2,204.4],[-282.3,205.4],[-284.4,207.4],[-291.2,217.1]]],[10,[[-205.6,156.2],[-204.5,157.8],[-202.8,159.2],[-200.2,160.6],[-184.8,166.1],[-162.7,176.3]]],[10,[[-162.7,176.3],[-152.7,181.5],[-148.3,184.4],[-126.2,200.5],[-117,207.7]]],[13,[[-212.5,254.6],[-204.6,240.7],[-188.2,215.2]]],[13,[[128.1,162],[128.2,167],[127.3,170],[125.9,173],[120.3,180.1],[115.2,185.1],[109.3,189.8],[101.6,195.2],[93.9,199.7],[85.3,203.8],[76.2,207.1],[-20.9,236.8],[-27.1,239.1],[-32,241.7],[-36.2,244.7],[-45.7,253.4],[-49.5,258.3],[-52.8,263.5],[-56.3,270.3],[-69.2,298.6],[-71.4,304.5],[-73.2,312.7],[-73.7,320.4]]],[13,[[-162.7,176.3],[-133.5,131.4],[-127.4,120.6],[-122.8,111]]],[10,[[-117,207.7],[-99.4,225.6],[-94.6,231],[-87.7,240.1]]],[13,[[-188.2,215.2],[-198.3,204.9],[-206.7,194.4],[-210.5,188.1],[-213.7,181.6],[-218.7,169.5],[-221.1,165.1],[-223.9,161.2],[-230.8,154.3],[-242,146.7],[-255.6,139.8],[-266.5,133.4],[-316.9,98.1],[-328.8,88.8],[-334.2,83.7]]],[10,[[-65.1,131.7],[-59.4,125.9],[-51.6,114.8],[-50.1,113.5],[-48.3,112.9],[-46.5,113.1],[-43.3,114.9],[10.2,159.6],[17.7,164.4],[20.1,165.4],[22.3,165.7]]],[10,[[-85.9,32.6],[-71.2,40.1],[-66.5,43.4],[-40.2,64.7]]],[10,[[-122.8,111],[-107.7,116.9],[-65.1,131.7]]],[12,[[-225.5,320.1],[-217.6,321.4],[-210.2,322],[-126.4,322.4],[-101,322.1],[-81.9,319.8],[-77.7,319.8],[-73.7,320.4]]],[13,[[-18.9,-32.4],[-2.2,-11.2],[4.5,-1.9],[18.3,18.9],[28,32.1],[33.5,38.4],[66.8,69.3],[77.2,81.2],[86.5,94.6],[122.8,151],[126.1,156.5],[128.1,162]]],[13,[[-122.8,111],[-107.6,75.8]]],[10,[[-353.1,-41.1],[-347.5,-35.6],[-324.5,-15.5],[-308.3,-0.4]]],[10,[[-319.1,-79.2],[-267.6,-36.1]]],[10,[[-280,-116.8],[-265.6,-103.3],[-213.1,-56.4],[-191.6,-38.4]]],[10,[[-346.5,273.1],[-351,283.4],[-352.6,289.7],[-351.8,293.9],[-350.6,295.9],[-348.8,297.5],[-342.5,300.5],[-331.8,303.8],[-304.8,309],[-285.4,315.2],[-263.6,322.9],[-259.3,324.9],[-257.2,326.1],[-255.6,327.7],[-254.6,330.1],[-254.5,332.7],[-255,335.4],[-258.8,343.2],[-263,349.9],[-295.9,399.8],[-323.8,440.1],[-329.5,451.4],[-331.3,456.1],[-334,465.2],[-337.6,480.1]]],[13,[[-85.9,32.6],[-48.9,-39.8],[-44,-50.8]]],[12,[[-346.5,273.1],[-260,309.4],[-250.9,312.9],[-242.3,315.6],[-225.5,320.1]]],[10,[[-117,207.7],[-104.3,193.4],[-94.3,180.2],[-85.5,166.2],[-68.2,134.9],[-65.1,131.7]]],[19,[[-200.7,479.3],[-187.5,480.7],[-165.1,478],[-153.9,474.5],[-145.5,469.6],[-143.4,464.8],[-145.5,460.6],[-140.6,456.4],[-136.4,457.1],[-129.4,448.8],[-115.4,434.2],[-93,404.3],[-91.6,398.8],[-74.8,386.3],[-56,375.9],[-42.7,370.3],[-39.9,367.6],[-25.2,364.8],[-21.7,365.5],[16,367],[55.1,369.2],[76,367.8],[79.5,365],[96.3,362.3],[122.8,356.1],[142.4,353.4],[198.3,327.7],[252.9,300],[272.4,291],[294.1,287.6],[296.9,285.5],[315,286.9],[319.9,289.7],[410,303.8],[455.3,312.3],[471.4,312.3],[499.3,308.9]]],[12,[[-225.5,320.1],[-221.6,342.6],[-208.5,393.2],[-206,409.1],[-205,425],[-204.9,446.5],[-206.1,482.6]]],[10,[[-85.9,32.6],[-88.8,30.7],[-92.9,25.9],[-97.3,17.6],[-102.3,5.4],[-109.8,-21.1],[-112.2,-27.6],[-115.1,-33.8],[-118.7,-39.7],[-125,-47.6],[-132,-54.3],[-140.2,-60.4],[-145.1,-62.3],[-147.5,-62.3],[-149.6,-61.8],[-152.7,-59.5],[-156.5,-53.2],[-159.2,-47.8],[-173.2,-13.9],[-185.1,12.1],[-189.5,25.1],[-190.9,31.5],[-191.7,37.2],[-192.4,49.2]]],[13,[[-280,-116.8],[-262.8,-132.9],[-256,-138.7],[-249.9,-143],[-246.9,-144.7],[-244,-145.7],[-240.6,-146],[-232.7,-144.5],[-208.6,-133.9],[-202.9,-131.8],[-193.1,-129.9],[-182.6,-129],[-173.5,-126.8],[-166.8,-122.4],[-152.5,-108.3],[-134.3,-93.1],[-117,-80.4],[-103.2,-71.6],[-90.4,-65.7],[-72.5,-59.7],[-50.8,-53.3],[-44,-50.8]]],[10,[[-201.7,104.8],[-205.7,126.1],[-207.5,141.8],[-207.2,150.3],[-205.6,156.2]]],[13,[[-107.6,75.8],[-85.9,32.6]]],[10,[[27.9,-44.1],[42.7,-47.2],[69.7,-51.2]]],[13,[[-353.1,-41.1],[-336.6,-60.6],[-319.1,-79.2]]],[13,[[-44,-50.8],[-37.8,-48.1],[-28.3,-41.9],[-23.7,-37.9],[-18.9,-32.4]]],[10,[[-192.4,49.2],[-197.8,48.2],[-202.3,46.6],[-212.9,40.8],[-218,37.3],[-223.6,32.7],[-235.8,20.3],[-242.1,14.5],[-247.7,11.9],[-254.9,11.4],[-277.6,15.1],[-283.6,17],[-285.5,18.5],[-286.9,20.4],[-287.7,22.5],[-288.1,27.8],[-287.5,31.8],[-286,37.4],[-283.7,43.2],[-280.7,49.1],[-277.1,54.7],[-272.9,59.9],[-268.2,64.6],[-251.8,77.1],[-222.3,95.1],[-210,101.9],[-201.7,104.8]]],[10,[[-192.4,49.2],[-155,53.1],[-147.3,55],[-114.7,71.5],[-107.6,75.8]]],[10,[[-192.4,49.2],[-192.8,56.5],[-194.7,69.6],[-198.2,88.7],[-201.7,104.8]]]];
+const start=[-125.12,-87.47],startHeading=Math.atan2(17.3,12.7),blocks=[],amber=[2,2,2],red=[0,2,0],blue=[0,0,2];
+const roadHalf=t=>({6:3.6,12:3.25,13:2.85,10:1.95,19:.72}[t]||2.2);
+const roadShoulder=t=>t===19?.22:t===10?.48:1.15;
+const roadSegs=roadData.flatMap(([t,L],id)=>L.slice(1).map((b,i)=>{
+ let a=L[i],dx=b[0]-a[0],dy=b[1]-a[1],len=hypot(dx,dy);
+ return {t,id,a,b,dx,dy,len,nx:-dy/len,ny:dx/len,w:roadHalf(t)}
+}).filter(q=>q.len>.01));
+function roadGap(x,y,ignore=-1){
+ let best=Infinity;
+ for(let q of roadSegs){if(q.id===ignore)continue;
+  const u=Math.max(0,Math.min(1,((x-q.a[0])*q.dx+(y-q.a[1])*q.dy)/(q.len*q.len)));
+  best=Math.min(best,hypot(x-q.a[0]-q.dx*u,y-q.a[1]-q.dy*u)-q.w)
+ }
+ return best
+}
+const roadLayers=[[],[],[]];
+function surface(layer,xy,c,night){
+ const z=[.022,.045,.071][layer],poly=xy.map(([x,y])=>[x,y,z]),cx=xy.reduce((a,p)=>a+p[0],0)/xy.length,cy=xy.reduce((a,p)=>a+p[1],0)/xy.length,rad=Math.max(...xy.map(p=>hypot(p[0]-cx,p[1]-cy)));
+ const day='#'+c.toString(16).padStart(6,'0');
+ roadLayers[layer].push({poly,cx,cy,rad,day,night});
+ face(poly,c)
+}
+function roadRibbon(L,w,layer,c,night,offset=0){
+ const normals=L.slice(1).map((b,i)=>{let dx=b[0]-L[i][0],dy=b[1]-L[i][1],l=hypot(dx,dy)||1;return[-dy/l,dx/l]});
+ const edges=L.map(([x,y],i)=>{
+  let a=normals[Math.max(0,i-1)],b=normals[Math.min(normals.length-1,i)],nx=a[0]+b[0],ny=a[1]+b[1],l=hypot(nx,ny);
+  if(l<.05){nx=b[0];ny=b[1];l=1}nx/=l;ny/=l;
+  let m=Math.min(1.8,1/Math.max(.55,nx*b[0]+ny*b[1]));
+  return [[x+nx*(offset+w)*m,y+ny*(offset+w)*m],[x+nx*(offset-w)*m,y+ny*(offset-w)*m]]
+ });
+ for(let i=1;i<edges.length;i++)surface(layer,[edges[i-1][0],edges[i][0],edges[i][1],edges[i-1][1]],c,night)
+}
+function roadCap(p,w,layer,c,night){surface(layer,Array.from({length:12},(_,i)=>[p[0]+w*cos(i*PI/6),p[1]+w*sin(i*PI/6)]),c,night)}
 box(0,0,-1,1500,1500,1,0x83a861);
 for(let i=0;i<85;i++){let a=i*PI/42.5,x=390*sin(a),y=390*cos(a);for(let j=0;j<8;j++)face([[x,y,65+25*sin(a*7)+12*sin(a*17)],[x+120*cos(j*.786),y+120*sin(j*.786),0],[x+120*cos((j+1)*.786),y+120*sin((j+1)*.786),0]],0x557868)}
-for(let k=0;k<2;k++)for(let v of k?cross:roads){
-function strip(t,a,w,l,z,c){box(k?a:v+t,k?v+t:a,z-.01,k?l:w,k?w:l,.01,c)}
-strip(0,0,11,540,.02,0xcac7b7);strip(0,0,8,540,.05+k*.006,0x515e68);
-for(let i of [-1,1])for(let a=-267;a<270;a+=3)if((k?roads:cross).every(n=>Math.abs(a-n)>6))strip(i*3.65,a,.10,3,.069,0xe9e6d3)
-for(let a=-265;a<270;a+=7)if((k?roads:cross).every(n=>Math.abs(a-n)>6))strip(0,a,.13,3,.075,0xfff6df)
+for(let layer of [0,1])for(let [t,L] of roadData){
+ const w=roadHalf(t)+(layer===0?roadShoulder(t):0),c=layer===0?0xc0c1b2:t===19?0xb7a58b:0x505c66,night=layer===0?'#394957':t===19?'#514c40':'#28374a';
+ roadRibbon(L,w,layer,c,night);roadCap(L[0],w,layer,c,night);roadCap(L.at(-1),w,layer,c,night)
+}
+for(let [id,[t,L]] of roadData.entries()){
+ if(t!==6&&t!==12)continue;
+ const parts=roadSegs.filter(q=>q.id===id);
+ let total=0;
+ for(let q of parts){
+  for(let k=Math.ceil(total/8)*8-total;k<q.len;k+=8){
+   let end=Math.min(q.len,k+3.1),mid=(k+end)/2;
+   let p=[q.a[0]+q.dx*mid/q.len,q.a[1]+q.dy*mid/q.len];
+   if(roadGap(...p,id)<.1||end-k<.4)continue;
+   roadRibbon([[q.a[0]+q.dx*k/q.len,q.a[1]+q.dy*k/q.len],[q.a[0]+q.dx*end/q.len,q.a[1]+q.dy*end/q.len]],.065,2,0xf5efe1,'#828c98')
+  }
+  total+=q.len
+ }
+ if(t===6)for(let sign of [-1,1])roadRibbon(L,.055,2,0xe9e6d3,'#828c98',sign*(roadHalf(t)-.22))
+}
+// Keep original data intact. Physical 3D props are only moved if they would
+// overlap a road, and remain within a small distance of their source points.
+const visualProps=[];
+let movedProps=0,hiddenProps=0;
+for(let [t,ox,oy] of points){
+ if(![31,32,34,37].includes(t))continue;
+ const radius=t===34?2.05:t===37?.52:t===31?.25:.14;
+ let x=ox,y=oy,clear=(a,b)=>roadGap(a,b)>=radius+.7;
+ if(!clear(x,y)){
+  let found=false;
+  for(let d=.65;d<=17&&!found;d+=.65)for(let i=0;i<24;i++){
+   let a=ox+d*cos(i*PI/12),b=oy+d*sin(i*PI/12);
+   if(clear(a,b)){x=a;y=b;found=true;break}
+  }
+  if(!found){hiddenProps++;continue}movedProps++
+ }
+ visualProps.push({t,x,y,ox,oy,radius})
 }
 function jobsNear(x,y){return [[1.5,-1.7],[77.5,36.7],[-68.7,84.9],[-10.3,-30.9]].some(([u,v])=>hypot(x-u,y-v)<10)}
 function house(x,y){
-if(jobsNear(x,y))return;let h=3+rnd()*3,w=5,l=4;blocks.push([x,y,5.9,5]);box(x,y,0,10,8,h,[0xf1dfbb,0xeee7d7,0xf5c689,0xb7d1cb][Math.floor(rnd()*4)]);
+if(jobsNear(x,y)||Math.max(Math.abs(x),Math.abs(y))>305||roadGap(x,y)<8.7||blocks.some(([a,b])=>Math.abs(a-x)<13&&Math.abs(b-y)<11)||visualProps.some(p=>Math.abs(p.x-x)<6+p.radius&&Math.abs(p.y-y)<5+p.radius))return;let h=3+rnd()*3,w=5,l=4;blocks.push([x,y,5.9,5]);box(x,y,0,10,8,h,[0xf1dfbb,0xeee7d7,0xf5c689,0xb7d1cb][Math.floor(rnd()*4)]);
 let roof=rnd()<.7?0xad4f35:0x455462;
 for(let i of [-1,1]){
 face([[x+i*5,y-4,h],[x+i*5,y+4,h],[x+i*5,y,h+2.6]],0xe4dabf);
@@ -116,13 +186,30 @@ face([[x-5.6,y+i*4.6,h-.15],[x+5.6,y+i*4.6,h-.15],[x+5.6,y,h+2.7],[x-5.6,y,h+2.7
 for(let j of [-2,2]){box(x+i*5,y+j,h-2, .12,1.4,1.3,0x355364);box(x+j*1.5,y+i*4,h-2,1.5,.1,1.3,0x355364)}
 box(x+i*5,y,0,.13,1.1,2.1,0x694533)}
 box(x+3,y+1,h,.8,.8,3.2,0x8e634c)}
-for(let x of roads)for(let y of cross)for(let i of [-1,1])for(let j of [-1,1]){if(rnd()<.88)house(x+i*(15+rnd()*6),y+j*(16+rnd()*8))}
-for(let i=0;i<1150;i++){let x=rnd()*620-310,y=rnd()*620-310;if(roads.some(a=>Math.abs(x-a)<7)||cross.some(a=>Math.abs(y-a)<7)||blocks.some(([a,b])=>Math.abs(a-x)<7&&Math.abs(b-y)<6))continue;
-if(jobsNear(x,y))continue;let h=4+rnd()*8;box(x,y,0,.42,.42,h*.55,0x725542);for(let j=0;j<7;j++){let t=2*PI/7,r=h*.25;face([[x+r*sin(t*j),y+r*cos(t*j),h*.24],[x+r*sin(t*(j+1)),y+r*cos(t*(j+1)),h*.24],[x,y,h]],j%2?0x29664b:0x377c54,.72+rnd()*.4)}}
-for(let [t,x,y] of points){
-if(t==31){box(x,y,0,.26,.26,8.2,0x876b50);box(x,y,7.7,2,.15,.15,0x484543);for(let i of [-.8,0,.8])box(x+i,y,7.85,.13,.13,.23,0x344351)}
-if(t==32){box(x,y,0,.1,.1,5,0x616d77);box(x,y,5,.65,.25,.13,amber)}
-if(t==37||t==34){let s=t==34?4:1;box(x,y,0,.76*s,.43*s,1.2*s,0xb4bdc4);box(x,y,1.2*s,.84*s,.5*s,.1,0x414f55);box(x,y,.76,.21,.45,.2,0xffce33)}}
+// Fictional buildings are now placed along the real road curves, clear of the pavement and props.
+for(let [id,[t,L]] of roadData.entries()){
+ if(t===19)continue;
+ let progress=0,next=7+rnd()*11;
+ for(let q of roadSegs.filter(q=>q.id===id)){
+  while(next<progress+q.len){
+   let u=(next-progress)/q.len,x=q.a[0]+q.dx*u,y=q.a[1]+q.dy*u;
+   for(let sign of [-1,1])if(rnd()<.84){let d=q.w+10+rnd()*9;house(x+q.nx*d*sign,y+q.ny*d*sign)}
+   next+=19+rnd()*13
+  }
+  progress+=q.len
+ }
+}
+for(let i=0;i<850;i++){
+ let x=rnd()*620-310,y=rnd()*620-310;
+ if(roadGap(x,y)<4||blocks.some(([a,b])=>Math.abs(a-x)<7&&Math.abs(b-y)<6)||visualProps.some(p=>hypot(p.x-x,p.y-y)<2+p.radius)||jobsNear(x,y))continue;
+ let h=4+rnd()*8;
+ box(x,y,0,.42,.42,h*.55,0x725542);for(let j=0;j<7;j++){let t=2*PI/7,r=h*.25;face([[x+r*sin(t*j),y+r*cos(t*j),h*.24],[x+r*sin(t*(j+1)),y+r*cos(t*(j+1)),h*.24],[x,y,h]],j%2?0x29664b:0x377c54,.72+rnd()*.4)}
+}
+for(let {t,x,y} of visualProps){
+ if(t==31){box(x,y,0,.26,.26,8.2,0x876b50);box(x,y,7.7,2,.15,.15,0x484543);for(let i of [-.8,0,.8])box(x+i,y,7.85,.13,.13,.23,0x344351)}
+ if(t==32){box(x,y,0,.1,.1,5,0x616d77);box(x,y,5,.65,.25,.13,amber)}
+ if(t==37||t==34){let s=t==34?4:1;box(x,y,0,.76*s,.43*s,1.2*s,0xb4bdc4);box(x,y,1.2*s,.84*s,.5*s,.1,0x414f55);box(x,y,.76,.21,.45,.2,0xffce33)}
+}
 function cables(overlay){
 for(let [t,v,L] of lines){if(!overlay&&t>=25)continue;
 for(let i=1;i<L.length;i++){let a=L[i-1],b=L[i],h=t>=25?.14:8;
@@ -229,16 +316,16 @@ keys={};held.clear();stickId=lookId=null;sx=sy=steer=side=v=0;facing=r||0;knob.s
 $('brake').classList.remove('on');document.querySelectorAll('[data-k]').forEach(b=>b.classList.remove('on'));
 document.body.classList.toggle('foot',!!walk)
 }
-function restart(){[x,y]=start;r=v=job=score=0;walk=done=false;yaw=holdView=0;pitch=.22;zoomScale=1;clearInput();camDist=9;car=[x,y,r];$('score').textContent='0 točk';$('exit').textContent='Izstopi';$('status').textContent='';$('modal').close()}
+function restart(){[x,y]=start;v=job=score=0;r=yaw=startHeading;walk=done=false;holdView=0;pitch=.22;zoomScale=1;clearInput();camDist=9;car=[x,y,r];$('score').textContent='0 točk';$('exit').textContent='Izstopi';$('status').textContent='';$('modal').close()}
 restart()
 function toast(t){clearTimeout(timeout);$('status').textContent=t;timeout=setTimeout(()=>$('status').textContent='',2900)}
 function distance(a){return hypot(x-a[0],y-a[1])}
-function blocked(a,b){return Math.max(Math.abs(a),Math.abs(b))>268||blocks.some(([u,w,c,d])=>Math.abs(u-a)<c&&Math.abs(w-b)<d)}
+function blocked(a,b){return Math.max(Math.abs(a),Math.abs(b))>294||blocks.some(([u,w,c,d])=>Math.abs(u-a)<c&&Math.abs(w-b)<d)}
 function exitCar(){if(!walk){if(Math.abs(v)>1.6)return toast('Najprej ustavi vozilo.');let s=[1,-1].find(i=>!blocked(x+2*i*cos(r),y-2*i*sin(r)));if(!s)return toast('Poišči več prostora za izstop.');car=[x,y,r];walk=true;x+=s*2*cos(r);y-=s*2*sin(r);$('exit').textContent='Vstopi'}else{[x,y,r]=car;walk=false;$('exit').textContent='Izstopi';toast('Vrnitev v vozilo')}yaw=r;pitch=.21;holdView=0;clearInput();camDist=walk?3.9:9}
 function action(){if(done){restart();return}if(!walk)return toast('Ustavi in izstopi pri rumeni oznaki.');if(distance(jobs[job])>4)return toast('Približaj se oznaki na manj kot 4 m.');score+=100;$('score').textContent=score+' točk';if(job===jobs.length-1){done=true;popup('Izmena končana','<p>Vse štiri lokacije si pregledal. Zbral si 400 točk.</p>')}else{job++;toast('Pregled zabeležen · +100 točk')}}
 function popup(title,html,map=false){clearInput();$('controls').hidden=map||done&&title==='Izmena končana';$('title').textContent=title;$('desc').innerHTML=html;$('large').hidden=!map;$('large').style.display=map?'block':'none';if(map)drawMap($('large'),true);$('modal').showModal()}
-function mapOpen(){popup('Novo mesto · omrežje','<p><b style="color:#00bfff">━ NN</b>　<b style="color:#ff6464">━ SN　● Točke</b>　<span style="color:#bbb">┄ Drugo</span><br>Rumena tarča označuje nalogo, bela puščica tvoj položaj. Sever je zgoraj.</p><small>GURS · ZK GJI · 12. 12. 2026 · CC BY 4.0</small><p>Izsek 600 × 600 m. Ceste, stavbe in naloge so izmišljene. Samo za igro.</p>',true)}
-$('info').onclick=()=>popup('Dežurna izmena','<p>Obišči štiri rumene oznake. Pri vsaki ustavi, izstopi in se peš približaj na 4 m. Pritisni <b>Preglej</b> za 100 točk.</p><p>Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Spusti palico za ustavljanje. Zavoro uporabi za takojšnje ustavljanje. Desno povleci za zasuk in nagib kamere. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok. Pritisni <b>Vstopi</b> kjerkoli za takojšnjo vrnitev v parkirano vozilo.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto.</p><p>Karta prikazuje javni izsek GURS. Višine so približne, teren in dogodki so izmišljeni. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
+function mapOpen(){popup('Novo mesto · omrežje','<p><b style="color:#00bfff">━ NN</b>　<b style="color:#ff6464">━ SN　● Točke</b>　<span style="color:#bbb">┄ Drugo</span><br>Sive črte so ceste. Rumena tarča označuje nalogo, bela puščica tvoj položaj. Sever je zgoraj.</p><small>GURS · ZK GJI · omrežje 12. 12. 2026 · ceste 28. 12. 2026 · CC BY 4.0</small><p>Izsek 600 × 600 m. Osi cest in električno omrežje so iz javnega katastra GURS. Širine in višine cest, stavbe, teren in naloge so ponazoritev. 3D objekti so po potrebi umaknjeni iz vozišča; rdeče točke na karti ostanejo na dejanskih koordinatah. Samo za igro.</p>',true)}
+$('info').onclick=()=>popup('Dežurna izmena','<p>Obišči štiri rumene oznake. Pri vsaki ustavi, izstopi in se peš približaj na 4 m. Pritisni <b>Preglej</b> za 100 točk.</p><p>Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Spusti palico za ustavljanje. Zavoro uporabi za takojšnje ustavljanje. Desno povleci za zasuk in nagib kamere. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok. Pritisni <b>Vstopi</b> kjerkoli za takojšnjo vrnitev v parkirano vozilo.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto.</p><p>Ceste in električno omrežje prikazujejo javni izsek GURS. Širine cest, višine, stavbe, teren in dogodki so ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
 $('close').onclick=()=>$('modal').close();$('reset').onclick=restart;$('mini').onclick=mapOpen;$('mini').onkeydown=e=>{if(e.key==='Enter')mapOpen()};$('act').onclick=action;$('exit').onclick=exitCar;
 $('grid').onclick=()=>{show=!show;$('grid').classList.toggle('on',show);toast(show?'Omrežje GURS · vključeni podzemni vodi':'Običajni pogled')};$('night').onclick=()=>{dark=!dark;$('night').textContent=dark?'Dan':'Noč'}
 const key=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}[e.key]||e.key.toLowerCase());
@@ -320,7 +407,7 @@ function movePlayer(dt){
  }
 }
 function drawMap(el,full){let c=el.getContext('2d'),n=el.width,m=n/2,s=full?n/600:1.55;c.save();c.fillStyle='#192e35';c.fillRect(0,0,n,n);c.translate(m,m);c.scale(s,-s);if(!full)c.translate(-x,-y);
-c.fillStyle='#40545b';for(let a of roads)c.fillRect(a-4,-270,8,540);for(let b of cross)c.fillRect(-270,b-4,540,8)
+c.lineCap='round';c.lineJoin='round';for(let [t,L] of roadData){c.strokeStyle=t===19?'#637061':'#6d8188';c.lineWidth=2*roadHalf(t);c.beginPath();for(let [a,b] of L)c.lineTo(a,b);c.stroke()}
 for(let [t,v,L] of lines){c.strokeStyle=v==47?'#ff3030':v==54||v==25?'#00bfff':'#999';c.lineWidth=(v?2.5:1.6)/s;c.setLineDash(v?[]:[4,4]);c.beginPath();for(let [a,b] of L)c.lineTo(a,b);c.stroke()}
 c.setLineDash([]);for(let [,a,b] of points){c.beginPath();c.arc(a,b,3.8/s,0,PI*2);c.fillStyle='#ff1717';c.fill()}
 if(!done){c.strokeStyle='#ffce37';c.lineWidth=5/s;c.beginPath();c.arc(...jobs[job].slice(0,2),16/s,0,PI*2);c.stroke()}

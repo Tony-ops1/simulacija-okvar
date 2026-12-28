@@ -1,6 +1,6 @@
 <!doctype html><html lang="sl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>MONTER 24/7 · Novo mesto</title>
 <style>
-*{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;color:white;background:#122536;font:15px system-ui;overflow:hidden}canvas{display:block}#world,#hud{position:absolute;width:100%;height:100%;inset:0}#world{background:linear-gradient(#509cce,#ffedd0 42%,#9fb58a)}#hud{pointer-events:none}
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}html,body{overscroll-behavior:none;touch-action:none;overflow:hidden}body{margin:0;color:white;background:#122536;font:15px system-ui;overflow:hidden}canvas{display:block}#world,#hud{position:absolute;width:100%;height:100%;inset:0}#world{background:linear-gradient(#509cce,#ffedd0 42%,#9fb58a)}#hud{pointer-events:none}
 header,footer,.panel,#nav,.row{display:flex;align-items:center;gap:10px}header,footer{position:absolute;left:3%;right:3%;justify-content:space-between}header{top:max(16px,env(safe-area-inset-top))}footer{bottom:max(18px,env(safe-area-inset-bottom))}.panel,button,#nav,dialog{background:#101f2ef2;border:1px solid #ffffff30;color:white;box-shadow:0 6px 20px #0002;border-radius:15px}.panel{padding:10px 15px}b{font-weight:850}strong{font-size:21px;font-style:italic;letter-spacing:-1px}em{color:#ffd048}small{display:block;font:bold 10px system-ui;letter-spacing:1.6px;color:#c0d0df}button{font:bold 14px system-ui;cursor:pointer;padding:13px}button:active,.on{background:#ffe17a;color:#152434}button:focus-visible{outline:3px solid white}.yellow{background:#ffcf42;color:#142536}#nav{position:absolute;left:3%;top:92px;padding:13px;max-width:60%;gap:13px}#arrow{font-size:28px;color:#ffcf42}#mission{font-weight:700}#mini{position:absolute;right:3%;top:92px;border:3px solid #fff9;border-radius:50%;width:165px;height:165px;box-shadow:0 5px 25px #10253d55;cursor:pointer}#speed{font-size:28px;min-width:40px;text-align:right;font-variant-numeric:tabular-nums}#help{font-size:12px;line-height:1.7}dialog{margin:auto;padding:20px;width:min(92vw,510px);max-height:93dvh;overflow:auto;touch-action:pan-y}dialog::backdrop{background:#07182399}h2{margin:0 0 12px}#large{width:min(100%,55dvh);margin:auto;border-radius:10px}p{line-height:1.5}a{color:#ffdc64}#pad{display:none}#actions{display:flex;gap:7px}#status{position:absolute;bottom:115px;left:50%;transform:translateX(-50%);background:#102436ed;padding:10px 16px;border-radius:14px;text-align:center;max-width:90%;width:max-content}#status:empty{display:none}
 
 #controls{margin:12px 0 18px;font-size:14px}#controls input{width:100%;height:34px;accent-color:#ffcf42;display:block}
@@ -308,10 +308,11 @@ function setSensitivity(n){
 try{setSensitivity(localStorage.getItem('monter-turn-v1'))}catch{}
 $('sense').oninput=()=>{setSensitivity($('sense').value);try{localStorage.setItem('monter-turn-v1',$('sense').value)}catch{}};
 let gait=0,gaitSpeed=0,yaw=0,pitch=.22,tiltS=sin(pitch),tiltC=cos(pitch),zoomScale=1,holdView=0,jumpZ=0,jumpV=0,originX=0,originY=0;
-const fingers=new Map();
+const fingers=new Map(),touchRoles=new Map();
+const nativeTouch=('ontouchstart' in window)||((typeof navigator!=='undefined'&&navigator.maxTouchPoints)||0)>0;
 function releaseStick(){stickId=null;sx=sy=0;stick.classList.remove('active');knob.style.transform='none'}
 function clearInput(){
-releaseStick();fingers.clear();jumpZ=jumpV=0;gait=gaitSpeed=0;
+releaseStick();fingers.clear();touchRoles.clear();jumpZ=jumpV=0;gait=gaitSpeed=0;
 keys={};held.clear();stickId=lookId=null;sx=sy=steer=side=v=0;facing=r||0;knob.style.transform='none';
 $('brake').classList.remove('on');document.querySelectorAll('[data-k]').forEach(b=>b.classList.remove('on'));
 document.body.classList.toggle('foot',!!walk)
@@ -325,16 +326,17 @@ function exitCar(){if(!walk){if(Math.abs(v)>1.6)return toast('Najprej ustavi voz
 function action(){if(done){restart();return}if(!walk)return toast('Ustavi in izstopi pri rumeni oznaki.');if(distance(jobs[job])>4)return toast('Približaj se oznaki na manj kot 4 m.');score+=100;$('score').textContent=score+' točk';if(job===jobs.length-1){done=true;popup('Izmena končana','<p>Vse štiri lokacije si pregledal. Zbral si 400 točk.</p>')}else{job++;toast('Pregled zabeležen · +100 točk')}}
 function popup(title,html,map=false){clearInput();$('controls').hidden=map||done&&title==='Izmena končana';$('title').textContent=title;$('desc').innerHTML=html;$('large').hidden=!map;$('large').style.display=map?'block':'none';if(map)drawMap($('large'),true);$('modal').showModal()}
 function mapOpen(){popup('Novo mesto · omrežje','<p><b style="color:#00bfff">━ NN</b>　<b style="color:#ff6464">━ SN　● Točke</b>　<span style="color:#bbb">┄ Drugo</span><br>Sive črte so ceste. Rumena tarča označuje nalogo, bela puščica tvoj položaj. Sever je zgoraj.</p><small>GURS · ZK GJI · omrežje 12. 12. 2026 · ceste 28. 12. 2026 · CC BY 4.0</small><p>Izsek 600 × 600 m. Osi cest in električno omrežje so iz javnega katastra GURS. Širine in višine cest, stavbe, teren in naloge so ponazoritev. 3D objekti so po potrebi umaknjeni iz vozišča; rdeče točke na karti ostanejo na dejanskih koordinatah. Samo za igro.</p>',true)}
-$('info').onclick=()=>popup('Dežurna izmena','<p>Obišči štiri rumene oznake. Pri vsaki ustavi, izstopi in se peš približaj na 4 m. Pritisni <b>Preglej</b> za 100 točk.</p><p>Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Spusti palico za ustavljanje. Zavoro uporabi za takojšnje ustavljanje. Desno povleci za zasuk in nagib kamere. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok. Pritisni <b>Vstopi</b> kjerkoli za takojšnjo vrnitev v parkirano vozilo.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto.</p><p>Ceste in električno omrežje prikazujejo javni izsek GURS. Širine cest, višine, stavbe, teren in dogodki so ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
+$('info').onclick=()=>popup('Dežurna izmena','<p>Obišči štiri rumene oznake. Pri vsaki ustavi, izstopi in se peš približaj na 4 m. Pritisni <b>Preglej</b> za 100 točk.</p><p>Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Spusti palico za ustavljanje. Zavoro uporabi za takojšnje ustavljanje. Podrsaj po prostem delu zaslona levo ali desno za poln zasuk kamere, gor ali dol za nagib. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok. Pritisni <b>Vstopi</b> kjerkoli za takojšnjo vrnitev v parkirano vozilo.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto.</p><p>Ceste in električno omrežje prikazujejo javni izsek GURS. Širine cest, višine, stavbe, teren in dogodki so ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
 $('close').onclick=()=>$('modal').close();$('reset').onclick=restart;$('mini').onclick=mapOpen;$('mini').onkeydown=e=>{if(e.key==='Enter')mapOpen()};$('act').onclick=action;$('exit').onclick=exitCar;
 $('grid').onclick=()=>{show=!show;$('grid').classList.toggle('on',show);toast(show?'Omrežje GURS · vključeni podzemni vodi':'Običajni pogled')};$('night').onclick=()=>{dark=!dark;$('night').textContent=dark?'Dan':'Noč'}
 const key=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}[e.key]||e.key.toLowerCase());
 onkeydown=e=>{if($('modal').open)return;let k=key(e);if(walk&&['ArrowLeft','ArrowRight'].includes(e.key))k=e.key;
 if(e.key.startsWith('Arrow'))e.preventDefault();if(e.code==='Space'&&walk){e.preventDefault();jump();return}if(e.repeat)return;keys[k]=true;if(k=='e')exitCar();if(k=='f')action();if(k=='m')mapOpen()};
 onkeyup=e=>{keys[key(e)]=false;keys[e.key]=false};onblur=clearInput;document.addEventListener('visibilitychange',clearInput);
-function bindPointer(el,start,move,release){
-el.onpointerdown=e=>{if(e.button!==0||start(e)===false)return;e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch{}};
-el.onpointermove=move;el.onlostpointercapture=el.onpointercancel=el.onpointerup=release;el.oncontextmenu=e=>e.preventDefault()
+function bindPointer(el,start,move,release,useNativeTouch=false){
+const skip=e=>useNativeTouch&&nativeTouch&&e.pointerType==='touch';
+el.onpointerdown=e=>{if(skip(e)||e.button!==0||start(e)===false)return;e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch{}};
+el.onpointermove=e=>{if(!skip(e)&&move)move(e)};el.onlostpointercapture=el.onpointercancel=el.onpointerup=e=>{if(!skip(e))release(e)};el.oncontextmenu=e=>e.preventDefault()
 }
 function jump(){if(walk&&jumpZ===0&&jumpV===0)jumpV=5.6}
 $('jump').onpointerdown=e=>{e.preventDefault();jump()};
@@ -356,19 +358,62 @@ function startStick(e){
  stickId=e.pointerId;originX=rect.left+rect.width/2;originY=rect.top+rect.height/2;
  stick.classList.add('active');dragStick(e)
 }
-bindPointer(stick,startStick,dragStick,e=>{if(e.pointerId===stickId)releaseStick()});
+const stopStick=e=>{if(e.pointerId===stickId)releaseStick()};
+bindPointer(stick,startStick,dragStick,stopStick,true);
 function pinch(){let [a,b]=fingers.values();return a&&b?Math.max(14,hypot(a.x-b.x,a.y-b.y)):0}
-bindPointer($('world'),e=>{
+function lookStart(e){
  if(fingers.size>=2)return false;
  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
-},e=>{
+}
+function lookMove(e){
  let f=fingers.get(e.pointerId);if(!f)return;
- let old=pinch(),dx=e.clientX-f.x,dy=e.clientY-f.y;f.x=e.clientX;f.y=e.clientY;
+ let old=pinch(),dx=e.clientX-f.x,dy=e.clientY-f.y;
+ f.x=e.clientX;f.y=e.clientY;
  if(old){zoomScale=clamp(zoomScale*old/pinch(),.65,1.7);return}
- yaw+=dx*sensitivity*2.85/clamp(W,380,700);
- pitch=clamp(pitch+dy*1.05/Math.max(330,H),.035,.72);
- holdView=2
-},e=>{fingers.delete(e.pointerId)})
+ // Signed left/right displacement, never a one-sided clamp.
+ const next=yaw+dx*sensitivity*(walk?3.8:2.85)/clamp(W,380,700);
+ yaw=Math.atan2(sin(next),cos(next));
+ pitch=clamp(pitch+dy*1.05/Math.max(330,H),.035,.72);holdView=2
+}
+function lookEnd(e){fingers.delete(e.pointerId)}
+bindPointer($('world'),lookStart,lookMove,lookEnd,true);
+// Use non-passive native touch listeners for mobile Safari and Android.
+// Each finger retains its original role through a full swipe across UI
+// boundaries, so changing direction or crossing the centre cannot cancel it.
+function touchPointer(t){return {pointerId:'touch:'+t.identifier,clientX:t.clientX,clientY:t.clientY,button:0}}
+function handleTouchStart(e){
+ if($('modal').open)return;
+ let handled=false;
+ for(let t of e.changedTouches){
+  let p=touchPointer(t),target=t.target||e.target;
+  if(target?.closest?.('#stick')){
+   if(startStick(p)!==false){touchRoles.set(p.pointerId,'stick');handled=true}
+  }else if(target===$('world')||target===$('hud')){
+   if(lookStart(p)!==false){touchRoles.set(p.pointerId,'look');handled=true}
+  }
+ }
+ if(handled&&e.cancelable)e.preventDefault()
+}
+function handleTouchMove(e){
+ let handled=false;
+ for(let t of e.changedTouches){let p=touchPointer(t),role=touchRoles.get(p.pointerId);
+  if(role==='stick'){dragStick(p);handled=true}
+  else if(role==='look'){lookMove(p);handled=true}
+ }
+ if(handled&&e.cancelable)e.preventDefault()
+}
+function handleTouchEnd(e){
+ let handled=false;
+ for(let t of e.changedTouches){let p=touchPointer(t),role=touchRoles.get(p.pointerId);
+  if(role==='stick'){stopStick(p);handled=true}
+  else if(role==='look'){lookEnd(p);handled=true}
+  touchRoles.delete(p.pointerId)
+ }
+ if(handled&&e.cancelable)e.preventDefault()
+}
+if(nativeTouch){
+ for(let [type,handler] of [['touchstart',handleTouchStart],['touchmove',handleTouchMove],['touchend',handleTouchEnd],['touchcancel',handleTouchEnd]])document.addEventListener(type,handler,{passive:false,capture:true})
+}
 const brake=$('brake');
 bindPointer(brake,e=>{held.set(e.pointerId,'s');brake.classList.add('on')},null,e=>{held.delete(e.pointerId);if(!held.size)brake.classList.remove('on')})
 window.addEventListener('orientationchange',clearInput);
@@ -416,6 +461,16 @@ c.translate(x,y);c.rotate(-r);c.scale(1/s,1/s);c.beginPath();c.moveTo(0,19);c.li
 let W,H,lastMap=-1000;
 function resize(){let scale=Math.min(1.6,devicePixelRatio);W=innerWidth;H=innerHeight;for(let el of [$('world'),$('hud')]){el.width=W*scale;el.height=H*scale}if(gl)gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);else paper.setTransform(scale,0,0,scale,0,0);ui.setTransform(scale,0,0,scale,0,0)}
 onresize=resize;resize()
+// A parked truck can otherwise completely cover the character when orbiting
+// to the side where he exited. Hide just the truck on obstructed views.
+function vehicleObscures(eye){
+ if(!walk)return false;
+ let [cx,cy,heading]=car,co=cos(heading),si=sin(heading);
+ for(let i=0;i<20;i++){let t=i/20,dx=eye[0]+(x-eye[0])*t-cx,dy=eye[1]+(y-eye[1])*t-cy,z=eye[2]+(1.15+jumpZ-eye[2])*t;
+  if(z>.08&&z<2.52&&Math.abs(dx*co-dy*si)<1.22&&Math.abs(dx*si+dy*co)<2.42)return true
+ }
+ return false
+}
 function frame(now){
 let dt=Math.min(.16,Math.max(0,(now-clock)/1000));clock=now;requestAnimationFrame(frame);if($('modal').open)return;
 for(let left=dt;left>0;left-=1/60)movePlayer(Math.min(left,1/60));
@@ -426,7 +481,7 @@ tiltC=cos(pitch);tiltS=sin(pitch);let wanted=(walk?3.9:9)*zoomScale*tiltC;
 for(let d=.6;d<wanted;d+=.3){let cx=x-d*sin(yaw),cy=y-d*cos(yaw);if(blocks.some(([u,w,c,h])=>Math.abs(u-cx)<c-.5&&Math.abs(w-cy)<h-.5)){wanted=Math.max(.45,d-.3);break}}
 camDist=Math.min(wanted,camDist+dt*6);let back=camDist,eye=[x-back*sin(yaw),y-back*cos(yaw),(walk?1.14+jumpZ*.55:2.6)+back*Math.tan(pitch)];
 if(!gl)softStart(eye);else{gl.clearColor(...(dark?[.054,.097,.18]:[.48,.77,.94]),1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3fv(loc('eye'),eye);gl.uniform2f(loc('tilt'),tiltS,tiltC);gl.uniform2f(loc('dir'),sin(yaw),cos(yaw));gl.uniform1f(loc('aspect'),W/H);gl.uniform1f(loc('night'),+dark);}
-scene();if(show)overlay();truck(...car);if(walk)worker(x,y,facing,jumpZ);if(!done)marker(...jobs[job].slice(0,2));
+scene();if(show)overlay();if(!vehicleObscures(eye))truck(...car);if(walk)worker(x,y,facing,jumpZ);if(!done)marker(...jobs[job].slice(0,2));
 if(!gl)softEnd();ui.clearRect(0,0,W,H);
 function tag(pos,h,label,col){let dx=pos[0]-eye[0],dy=pos[1]-eye[1],f=dx*sin(yaw)+dy*cos(yaw),d=f*tiltC-(h-eye[2])*tiltS;if(d<=0)return;let u=W/2+Math.min(H*.76,W*1.075)*(dx*cos(yaw)-dy*sin(yaw))/d,q=H/2-Math.min(H*.76,W*1.075)*((h-eye[2])*tiltC+f*tiltS)/d;ui.fillStyle=col;ui.beginPath();ui.moveTo(u,q);ui.lineTo(u-7,q-11);ui.lineTo(u+7,q-11);ui.fill();ui.beginPath();ui.roundRect(u-34,q-38,68,28,8);ui.fill();ui.font='bold 14px system-ui';ui.textAlign='center';ui.fillStyle='#132334';ui.fillText(label,u,q-19)}
 if(!done)tag(jobs[job],2.2+.22*sin(now*.003),Math.round(dist)+' m','#ffcf42');if(walk&&distance(car)>5)tag(car,2.9,'Avto','#fff');if(now-lastMap>=90){drawMap($('mini'),false);lastMap=now}}

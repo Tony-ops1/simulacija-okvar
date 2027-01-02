@@ -40,7 +40,7 @@ header,footer,.panel,#nav,.row{display:flex;align-items:center;gap:10px}header,f
 @media(orientation:landscape) and (max-height:520px){#modal.mapDialog #large{width:min(100%,58dvh)}}
 </style>
 <canvas id="world"></canvas><canvas id="hud"></canvas><div id="loading" role="status"><div><strong>MONTER 24/7</strong><p id="loadText">Nalaganje Novega mesta …</p><button id="loadRetry" hidden onclick="location.reload()">Poskusi znova</button></div></div>
-<header><div class="panel"><strong>MONTER <em>24/7</em></strong><div><small>NOVO MESTO</small><b id="score">0 €</b></div></div><div class="row"><button id="grid">Omrežje</button><button id="night">Noč</button><button id="info" aria-label="Nastavitve in navodila">⚙</button></div></header>
+<header><div class="panel"><strong>MONTER <em>24/7</em></strong><div><small>NOVO MESTO</small><b id="score">0 €</b></div></div><div class="row"><button id="grid">Omrežje</button><button id="night">Noč</button><button id="warning">Opozorilo</button><button id="info" aria-label="Nastavitve in navodila">⚙</button></div></header>
 <div id="nav"><span id="arrow">↑</span><div><small id="range"></small><div id="mission"></div><button id="place" aria-label="Moja lokacija v igri"></button></div></div>
 <canvas id="mini" width="360" height="360" role="button" aria-label="Zemljevid" tabindex="0"></canvas>
 <div id="status"></div>
@@ -118,12 +118,14 @@ try{
  shader(gl.FRAGMENT_SHADER,`#extension GL_OES_standard_derivatives : enable
  precision highp float;
  varying vec3 wp,base,rounded;varying float dist;
- uniform vec3 eye;uniform float night;uniform vec2 hero;uniform sampler2D aerial;uniform float hasPhoto;uniform sampler2D grain,terrain,daySkin,nightSkin,lightMap,leafTexture;uniform float carPaint,headlights,braking;uniform vec2 van;uniform float vanAngle;uniform vec2 blackout; uniform float seconds;
+ uniform vec3 eye;uniform float night;uniform vec2 hero;uniform sampler2D aerial;uniform float hasPhoto;uniform sampler2D grain,terrain,daySkin,nightSkin,lightMap,leafTexture;uniform float carPaint,headlights,braking;uniform vec2 van;uniform float vanAngle;uniform vec2 blackout[6];uniform float blackoutCount; uniform float seconds;
  float noiseAt(vec2 uv){return texture2D(grain,uv).r;}
  float pool(vec3 p,vec3 n,vec3 l){vec3 v=l-p;return (0.25+0.75*max(dot(normalize(v),n),0.0))/(1.0+dot(v,v)*0.084);}
  float shade(vec2 p,vec2 size){vec2 q=p/size;return 1.0-smoothstep(0.0,1.0,dot(q,q));}
  void main(){
  vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));vec3 view=normalize(eye-wp);
+ float blackoutActive=1.;
+ for(int i=0;i<6;i++){if(float(i)<blackoutCount)blackoutActive*=step(36.,distance(blackout[i],wp.xy));}
  if(dot(rounded,rounded)>.01)n=normalize(rounded);if(dot(n,view)<0.0)n=-n;
  vec2 uv=abs(n.z)>.65?wp.xy:vec2(abs(n.x)>.7?wp.y:wp.x,wp.z);
  float grit=noiseAt(uv*.34),frost=noiseAt(uv*.018)*.62+noiseAt(uv*.067)*.38;
@@ -140,7 +142,7 @@ try{
  if(skin){
  vec3 day=texture2D(daySkin,base.gb).rgb;
  vec3 evening=texture2D(nightSkin,base.gb).rgb;
- float activeLight=night*step(36.,distance(blackout,wp.xy));
+ float activeLight=night*blackoutActive;
  albedo=mix(day,evening,activeLight)*(.89+.2*grit);
  glow=activeLight*smoothstep(.03,.42,evening.r-day.r);
  }
@@ -206,7 +208,7 @@ try{
  float proj=clamp(dot(foot,vec2(.81,.42)),0.,1.);
  illumination*=1.-.49*(1.-night)*shade(foot-proj*vec2(1.12,.58),vec2(.34,.32));
  }
- float spill=texture2D(lightMap,(wp.xy+vec2(1550.,660.))/vec2(2000.,2160.)).r*night*smoothstep(36.,41.,distance(blackout,wp.xy));
+ float spill=texture2D(lightMap,(wp.xy+vec2(1550.,660.))/vec2(2000.,2160.)).r*night*blackoutActive;
  illumination+=vec3(1.,.68,.37)*spill*(ground?1.32:.49);
  if(carPaint>.5&&base.r>=0.&&base.r<=1.)albedo=base*(.96+.065*grit);
  vec3 result=albedo*illumination;
@@ -898,7 +900,7 @@ function softFacades(){
  if(d< -3||d>135||Math.abs(dx*right-dy*forward)>W*.5/zoom*d+7)continue;
  if((V[1][0]-V[0][0])*dy-(V[1][1]-V[0][1])*dx<0)continue;
  let P=V.map(p=>cameraPoint(...p));
- let lit=dark&&!(outageBit()&&hypot(a-jobs[job][0],b-jobs[job][1])<=radiusOut);
+ let lit=dark&&!faultOutageAt(a,b);
  queue.push([d,P,null,id,lit])
  }}
 }
@@ -1223,8 +1225,10 @@ const lighting=[...buckets].map(([mask,list])=>{
  function batch(c){for(let q of list)q.length===4?face(q[3],c):box(...q,c);return bake()}
  return {mask,on:batch(amber),off:batch(0x263344)}
 });
-function outageBit(){return !done&&!repaired?1<<job:0}
-function drawLights(){let bit=outageBit();for(let group of lighting)(!dark||group.mask&bit?group.off:group.on)()}
+function outageMask(){let mask=0;faults.forEach((p,i)=>{if(!repairedFaults.has(i))mask|=1<<i});return mask}
+function faultOutageAt(a,b){for(let i=0;i<faults.length;i++)if(!repairedFaults.has(i)&&hypot(a-faults[i].x,b-faults[i].y)<=radiusOut)return true;return false}
+function outageBit(){return outageMask()}
+function drawLights(){let mask=outageMask();for(let group of lighting)(!dark||group.mask&mask?group.off:group.on)()}
 cables(true);for(let [,x,y] of points)box(x,y,1.35,.27,.27,.27,red);const overlay=bake();staticWorld=false;
 const localCars=[0x47678a,0x912f30,0xe3ddd0,0x435358].map(col=>{
  box(0,0,.32,1.78,4.23,.67,col);box(0,-.21,.97,1.52,2.38,.58,0x203442);box(0,-.21,1.54,1.55,2.4,.09,col);
@@ -1623,7 +1627,7 @@ function winterFX(now,eye){
   vignette.addColorStop(0,'#00000000');vignette.addColorStop(1,'#01061989');ui.fillStyle=vignette;ui.fillRect(0,0,W,H)
  }
  if(!gl&&dark){
- for(let q of visualProps)if(q.t===32&&hypot(q.x-x,q.y-y)<36&&(!outageBit()||hypot(q.x-jobs[job][0],q.y-jobs[job][1])>36)){
+ for(let q of visualProps)if(q.t===32&&hypot(q.x-x,q.y-y)<36&&!faultOutageAt(q.x,q.y)){
  let p=project(q.x,q.y,.03);if(!p)continue;
  let [u,v,d]=p,r=Math.min(W*.48,scale*6/d);ui.save();ui.translate(u,v);ui.scale(1,Math.max(.09,Math.min(.5,2/d)));let g=ui.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'#ffb35345');g.addColorStop(1,'#ffa84800');ui.fillStyle=g;ui.fillRect(-r,-r,r*2,r*2);ui.restore()
  }
@@ -1649,7 +1653,7 @@ function winterFX(now,eye){
  if(dark){
  for(let lamp of visualProps){
   if(lamp.t!==32||hypot(lamp.x-x,lamp.y-y)>38)continue;
-  if(outageBit()&&hypot(lamp.x-jobs[job][0],lamp.y-jobs[job][1])<=radiusOut)continue;
+  if(faultOutageAt(lamp.x,lamp.y))continue;
   let p=project(lamp.x,lamp.y,5.1);if(!p)continue;
   let [u,q,d]=p,R=Math.min(75,scale*1.65/d),g=ui.createRadialGradient(u,q,0,u,q,R);g.addColorStop(0,'#ffecada8');g.addColorStop(1,'#ffaf4800');ui.fillStyle=g;ui.fillRect(u-R,q-R,2*R,2*R)
  }
@@ -1678,8 +1682,7 @@ function leavePole(){
  pitch=climb.oldPitch;climb=null;clearInput();
  if(repaired){
   repaired=false;
-  if(job===jobs.length-1){done=true;popup('Izmena končana','<p>Vse okvare so odpravljene. Zbral si '+score+' točk in zaslužil '+euros+' €.</p>')}
-  else{job++;toast('Razsvetljava deluje · +25 €')}
+  toast('Razsvetljava deluje · +25 €')
  }
 }
 function climbStep(dt){
@@ -1691,6 +1694,8 @@ function climbStep(dt){
  if(climb.h===0&&climb.velocity<0)leavePole()
 }
 let x,y,r,v,car,walk,job,done,score,dark=false,show=false,keys={},timeout,clock=0;
+const repairedFaults=new Set();
+let equipmentReady=false,warningLight=false,lastSave=0;
 const namedSegs=roadSegs.filter(q=>roadData[q.id][2]);
 const jobs=faults.map((p,i)=>[p.x,p.y,'Izpad · '+street(p.x,p.y)]);
 let sx=0,sy=0,steer=0,side=0,facing=0,stickId=null,lookId=null,lastX=0,camDist=9;
@@ -1712,7 +1717,36 @@ keys={};held.clear();stickId=lookId=null;sx=sy=steer=side=v=0;facing=r||0;knob.s
 $('brake').classList.remove('on');document.querySelectorAll('[data-k]').forEach(b=>b.classList.remove('on'));
 document.body.classList.toggle('foot',!!walk)
 }
-let W,H,lastMap=-1000;function restart(){climb=null;repaired=false;[x,y]=start;v=job=score=euros=0;r=yaw=0;walk=true;done=riding=meal=false;$('ride').textContent='Skuter';holdView=0;pitch=.22;zoomScale=1;clearInput();camDist=4.8;car=[...start,startHeading];x=car[0]-2;y=car[1]+2;r=yaw=facing=startHeading;pitch=.12;lastMap=-1000;$('score').textContent='0 €';$('exit').textContent='Vstopi';$('status').textContent='';$('modal').close()}
+let W,H,lastMap=-1000;
+function saveGame(){
+ try{localStorage.setItem('monter-game-v1',JSON.stringify({repaired:[...repairedFaults],job,x,y,r,walk,riding,car,equipmentReady,warningLight,euros,score,done}))}catch{}
+}
+function loadGame(){
+ try{
+  let s=JSON.parse(localStorage.getItem('monter-game-v1'));
+  if(s){(s.repaired||[]).forEach(i=>{if(Number.isInteger(i)&&i>=0&&i<faults.length)repairedFaults.add(i)});
+   if(Number.isInteger(s.job)&&s.job>=0&&s.job<jobs.length)job=s.job;
+   if(Number.isFinite(s.x)&&Number.isFinite(s.y))x=s.x,y=s.y,r=Number.isFinite(s.r)?s.r:startHeading;
+   if(Array.isArray(s.car)&&s.car.length===3)car=s.car.map(Number);
+   walk=s.walk!==false;riding=!!s.riding;equipmentReady=!!s.equipmentReady;warningLight=!!s.warningLight;
+   euros=Number.isFinite(s.euros)?s.euros:0;score=Number.isFinite(s.score)?s.score:0;
+  }
+ }catch{}
+ done=repairedFaults.size===faults.length
+}
+function restart(reset=false){
+ climb=null;repaired=false;repairedFaults.clear();equipmentReady=false;warningLight=false;
+ [x,y]=start;v=job=score=euros=0;r=yaw=0;walk=true;done=riding=meal=false;
+ $('ride').textContent='Skuter';holdView=0;pitch=.22;zoomScale=1;clearInput();camDist=4.8;
+ car=[...start,startHeading];x=car[0]-2;y=car[1]+2;r=yaw=facing=startHeading;pitch=.12;
+ lastMap=-1000;$('score').textContent='0 €';$('exit').textContent='Vstopi';$('status').textContent='';
+ $('modal').close();
+ if(reset){try{localStorage.removeItem('monter-game-v1')}catch{}}
+ else loadGame();
+ if(!job||job>=jobs.length)job=0;
+ $('warning').classList.toggle('on',warningLight);$('score').textContent=euros+' €';
+ saveGame();
+}
 restart()
 function toast(t){clearTimeout(timeout);$('status').textContent=t;timeout=setTimeout(()=>$('status').textContent='',2900)}
 function distance(a){return hypot(x-a[0],y-a[1])}
@@ -1746,13 +1780,26 @@ function action(){
  if(climb){
   if(repaired)return;
   if(climb.h>=summit&&outageBit()&&climb.p===faults[job]){
-   repaired=true;score+=100;euros+=25;$('score').textContent=euros+' €';climb.velocity=-1;toast('Lučke spet svetijo · +25 €');return
+   repaired=true;repairedFaults.add(job);done=repairedFaults.size===faults.length;score+=100;euros+=25;
+   $('score').textContent=euros+' €';climb.velocity=-1;saveGame();
+   if(done)popup('Vse razsvetljave delujejo','<p>Vse javne razsvetljave so ponovno vzpostavljene. Zbral si '+score+' točk in zaslužil '+euros+' €.</p>');
+   else toast('Razsvetljava deluje · +25 €');
+   return
   }
   climb.velocity=climb.velocity===1?-1:climb.h===summit?-1:1;return
  }
+ if(repairedFaults.has(job)){mapOpen();return}
  if(walk&&distance(inn)<5){
  if(riding)ride();meal=true;popup('Gostilna na trgu','<p>Privoščil si si golaž s kruhom. Malica je na račun hiše.</p><p>'+ (done?'Izmena je zaključena.':jobs[job][2]+' · '+Math.round(distance(jobs[job]))+' m')+'</p>');$('controls').hidden=true;return}
- if(!done&&walk&&distance(jobs[job])<=3.5){if(riding)ride();climbPole(faults[job]);return}
+ if(walk&&distance(car)<5&&!equipmentReady){
+  equipmentReady=true;warningLight=true;$('warning').classList.add('on');
+  toast('Prtljažnik odprt · oprema in lestve prevzete');
+  saveGame();return
+ }
+ if(!done&&walk&&distance(jobs[job])<=3.5){
+  if(!equipmentReady)return toast('Najprej pridi do servisnega vozila in prevzemi opremo.');
+  if(riding)ride();climbPole(faults[job]);return
+ }
  if(nearestPole()&&!done&&distance(jobs[job])>4){climbPole(nearestPole());return}
  if(done){restart();return}
  toast(walk?'Približaj se označenemu drogu na 3,5 m.':'Ustavi in izstopi pri označenem drogu.');
@@ -1819,6 +1866,14 @@ $('tour').onclick=()=>{
 
 
 
+function faultListHTML(){
+ return '<p><b>Izberi okvaro:</b></p><div>'+faults.map((p,i)=>'<button type="button" data-fault="'+i+'" style="margin:3px">'+(repairedFaults.has(i)?'ZELENO':'ORANŽNO')+' '+(i+1)+'. '+street(p.x,p.y)+'</button>').join('')+'</div>'
+}
+function mapOpen(){
+ mapCX=clamp(x,-1320,220);mapCY=clamp(y,-430,1270);
+ popup('Novo mesto · javne razsvetljave',faultListHTML()+placeDetail()+'<p>▲ Ti　🟠 Odprta okvara　🟩 Odpravljena okvara　🟨 Vozilo<br>Izberi okvaro na zemljevidu ali seznamu. Brez časovne omejitve.</p>',true);
+ document.querySelectorAll('[data-fault]').forEach(b=>b.onclick=()=>{job=Number(b.dataset.fault);closeMap=true;mapCX=clamp(faults[job].x,-1320,220);mapCY=clamp(faults[job].y,-430,1270);$('zoom').textContent='Širše';drawMap(largeMap,true);saveGame();toast(repairedFaults.has(job)?'Izbrana že odpravljena okvara':'Izbrana odprta okvara')})
+}
 $('place').onclick=mapOpen;
 let closeMap=false,mapLines=false,mapCX=x,mapCY=y,mapDrag=null;
 const largeMap=$('large');
@@ -1826,15 +1881,16 @@ largeMap.style.touchAction='none';
 function mapZoomAt(a,b){mapCX=clamp(a,-1320,220);mapCY=clamp(b,-430,1270);closeMap=true;$('zoom').textContent='Širše';drawMap(largeMap,true)}
 largeMap.onpointerdown=e=>{const box=largeMap.getBoundingClientRect();mapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,a:mapCX,b:mapCY,w:box.width};largeMap.setPointerCapture(e.pointerId)};
 largeMap.onpointermove=e=>{if(!mapDrag||!closeMap||mapDrag.id!==e.pointerId)return;mapCX=clamp(mapDrag.a-(e.clientX-mapDrag.x)*380/mapDrag.w,-1320,220);mapCY=clamp(mapDrag.b+(e.clientY-mapDrag.y)*380/mapDrag.w,-430,1270);drawMap(largeMap,true)};
-largeMap.onpointerup=e=>{if(!mapDrag||mapDrag.id!==e.pointerId)return;if(!closeMap&&hypot(e.clientX-mapDrag.x,e.clientY-mapDrag.y)<12){const box=largeMap.getBoundingClientRect();mapZoomAt(-550+(e.clientX-box.left-box.width/2)*2180/box.width,420-(e.clientY-box.top-box.height/2)*2180/box.height)}mapDrag=null};
+largeMap.onpointerup=e=>{if(!mapDrag||mapDrag.id!==e.pointerId)return;if(closeMap&&hypot(e.clientX-mapDrag.x,e.clientY-mapDrag.y)<12){const box=largeMap.getBoundingClientRect(),a=mapCX+(e.clientX-box.left-box.width/2)*380/box.width,b=mapCY-(e.clientY-box.top-box.height/2)*380/box.height;let best=-1,bestDist=Infinity;faults.forEach((p,i)=>{let d=hypot(a-p.x,b-p.y);if(d<30&&d<bestDist){best=i;bestDist=d}});if(best>=0){job=best;drawMap(largeMap,true);saveGame();toast(repairedFaults.has(job)?'Izbrana že odpravljena okvara':'Izbrana odprta okvara')}}if(!closeMap&&hypot(e.clientX-mapDrag.x,e.clientY-mapDrag.y)<12){const box=largeMap.getBoundingClientRect();mapZoomAt(-550+(e.clientX-box.left-box.width/2)*2180/box.width,420-(e.clientY-box.top-box.height/2)*2180/box.height)}mapDrag=null};
 largeMap.onpointercancel=()=>{mapDrag=null};
 
 $('zoom').onclick=()=>{if(!closeMap){mapZoomAt(x,y);return}closeMap=false;$('zoom').textContent='Bližje';drawMap($('large'),true)};
 $('layers').onclick=()=>{mapLines=!mapLines;$('layers').textContent=mapLines?'Skrij vode':'NN / SN';drawMap($('large'),true)};
-function mapOpen(){mapCX=clamp(x,-1320,220);mapCY=clamp(y,-430,1270);popup('Novo mesto · omrežje',placeDetail()+'<p>▲ Ti　🟠 Izpad　🟩 Gostilna　🟨 Vozilo<br><b style="color:#00bfff">━ NN</b>　<b style="color:#ff6464">━ SN　● Točke</b> · Gumb NN / SN vklopi omrežje. Dotik na karti približa območje, s potegom premakneš pogled.</p><small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · ODbL · ceste, reka in obrisi stavb<br>GURS · ZK GJI · električno omrežje 12. 12. 2026 · CC BY 4.0<br>Višine · AWS Terrain Tiles (Mapzen, glajen model) · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Viri</a><br>Izsek 1,92 × 2,08 km. Ceste, stavbe, raba prostora in znani atributi cest: OSM; širine brez izmer ter višine terena in mostov so približne. Ortofoto DOF025 in višine stavb © Geodetska uprava Republike Slovenije, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. <a href="https://podatki.gov.si/dataset/ortofoto" target="_blank" rel="noopener">Ortofoto</a> je prilagojen in zmanjšan. Višine so izračunane ali ocenjene. Električni podatki pokrivajo prvotni manjši izsek; izven njega niso dodani izmišljeni vodi. Samo za igro.</small>',true)}
-$('info').onclick=()=>popup('Nastavitve in navodila','<p>Na izmeni si že od začetka. Gostilna na Glavnem trgu je neobvezen postanek. Na karti je izpad označen z oranžnim krogom. Pri označenem drogu izstopi, pridi na 3,5 m in pritisni <b>Splezaj</b>. Na vrhu izberi <b>Popravi</b>. Monter se sam spusti. To je izmišljena igralna naloga.</p><p>Skuter prikličeš z gumbom Skuter ali tipko Q. Krmiliš ga kot pri hoji. Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Spusti palico za ustavljanje. Zavoro uporabi za takojšnje ustavljanje. Podrsaj po prostem delu zaslona levo ali desno za poln zasuk kamere, gor ali dol za nagib. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok. Pritisni <b>Vstopi</b> kjerkoli za takojšnjo vrnitev v parkirano vozilo.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto.</p><p>Ceste, stavbe in raba prostora prikazujejo OpenStreetMap; električno omrežje je iz javnega izseka GURS. Širine cest, višine, stavbe, teren in dogodki so ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
-$('close').onclick=()=>$('modal').close();$('reset').onclick=restart;$('mini').onclick=mapOpen;$('mini').onkeydown=e=>{if(e.key==='Enter')mapOpen()};$('act').onclick=action;$('exit').onclick=exitCar;
+$('info').onclick=()=>popup('Nastavitve in navodila','<p>Okvare javne razsvetljave izbereš poljubno na zemljevidu ali seznamu. Ni vrstnega reda ali časovne omejitve. Oranžne oznake so odprte, zelene odpravljene. Napredek se samodejno shranjuje.</p><p>Najprej pridi do servisnega vozila in pritisni Okvara v doseg 5 m, da odpreš prtljažnik in prevzameš opremo. Nato vozi ali hodi do izbrane okvare, izstopi in se približaj drogu na 3,5 m. Pritisni <b>Splezaj</b>, na vrhu izberi <b>Popravi</b>. Monter se sam spusti.</p><p>Skuter prikličeš z gumbom Skuter ali tipko Q. Krmiliš ga kot pri hoji. Premikaj veliko palico v spodnjem levem kotu. Peš kaže smer gibanja. V vozilu potisni gor za naprej, dol za vzvratno vožnjo ali vstran za počasen zavoj. Zavoro uporabi za takojšnje ustavljanje. Z dvema prstoma na desni približaj pogled. Peš uporabi ↑ za skok.</p><p>Na računalniku vozi z WASD ali puščicami. S zavira, R vozi vzvratno. Peš se premikaj z WASD in obrni pogled z vlečenjem miške ali puščicama levo in desno. E za vozilo, F za pregled, M za karto. Gumb Opozorilo vklopi oranžno opozorilno luč.</p><p>Ceste, stavbe in raba prostora prikazujejo OpenStreetMap; električno omrežje je iz javnega izseka GURS. Širine cest, višine, stavbe, teren in dogodki so ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a><p></p>')
+$('close').onclick=()=>$('modal').close();$('reset').onclick=()=>restart(true);$('mini').onclick=mapOpen;$('mini').onkeydown=e=>{if(e.key==='Enter')mapOpen()};$('act').onclick=action;$('exit').onclick=exitCar;
+$('warning').onclick=()=>{warningLight=!warningLight;$('warning').classList.toggle('on',warningLight);toast(warningLight?'Oranžno opozorilo vključeno':'Oranžno opozorilo izključeno');saveGame()};
 $('grid').onclick=()=>{show=!show;$('grid').classList.toggle('on',show);toast(show?'Omrežje GURS · vključeni podzemni vodi':'Običajni pogled')};$('night').onclick=()=>{dark=!dark;$('night').textContent=dark?'Dan':'Noč'}
+window.addEventListener('pagehide',saveGame);
 const key=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}[e.key]||e.key.toLowerCase());
 onkeydown=e=>{if($('modal').open)return;let k=key(e);if(walk&&['ArrowLeft','ArrowRight'].includes(e.key))k=e.key;
 if(e.key.startsWith('Arrow'))e.preventDefault();if(e.code==='Space'&&walk){e.preventDefault();jump();return}if(e.repeat)return;keys[k]=true;if(k=='q')ride();if(k=='e')exitCar();if(k=='f')action();if(k=='m')mapOpen()};
@@ -2005,8 +2061,11 @@ if(full&&!closeMap){
 }
 if(full){let xx=(closeMap?mapCX:-550)+(closeMap?165:995),yy=(closeMap?mapCY:420)+(closeMap?165:995);label(xx,yy,'↑ S','#fff6db')}
 c.fillStyle='#73edbd';c.fillRect(inn[0]-8/s,inn[1]-8/s,16/s,16/s);if(full&&closeMap)label(inn[0],inn[1]+20/s,'Gostilna','#73edbd');
-if(outageBit()){c.beginPath();c.arc(...jobs[job].slice(0,2),radiusOut,0,PI*2);c.fillStyle='#ff712439';c.fill();c.strokeStyle='#ff984c';c.lineWidth=2/s;c.stroke()}
-if(!done){c.strokeStyle='#ffce37';c.lineWidth=5/s;c.beginPath();c.arc(...jobs[job].slice(0,2),16/s,0,PI*2);c.stroke()}
+for(let i=0;i<faults.length;i++){
+ const p=faults[i],open=!repairedFaults.has(i),selected=i===job;
+ c.beginPath();c.arc(p.x,p.y,open?radiusOut:13/s,0,PI*2);c.fillStyle=open?'#ff712438':'#73edbd38';c.fill();
+ c.beginPath();c.arc(p.x,p.y,open?16/s:11/s,0,PI*2);c.strokeStyle=open?(selected?'#ffce37':'#ff984c'):'#73edbd';c.lineWidth=(selected?5:3)/s;c.stroke()
+}
 if(walk){c.fillStyle='#ffce37';c.fillRect(car[0]-5/s,car[1]-5/s,10/s,10/s)}
 c.translate(x,y);c.rotate(-r);c.scale(1/s,1/s);c.beginPath();c.moveTo(0,19);c.lineTo(13,-15);c.lineTo(0,-9);c.lineTo(-13,-15);c.closePath();c.fillStyle='white';c.strokeStyle='#091e28';c.lineWidth=5;c.stroke();c.fill();c.restore()}
 
@@ -2058,12 +2117,13 @@ let dt=Math.min(.16,Math.max(0,(now-clock)/1000));clock=now;requestAnimationFram
 for(let left=dt;left>0;left-=1/60)movePlayer(Math.min(left,1/60));
 if(!walk){rollDistance=(rollDistance+v*dt)%1200;car=[x,y,r]}
 let dist=distance(jobs[job]),angle=Math.atan2(jobs[job][0]-x,jobs[job][1]-y)-yaw;
-$('arrow').style.transform='rotate('+angle+'rad)';$('arrow').style.visibility=done?'hidden':'visible';$('range').textContent=done?'KONEC IZMENE':'OKVARA '+(job+1)+'/'+jobs.length+'  ·  '+Math.round(dist)+' M';$('mission').textContent=done?'Omrežje deluje':jobs[job][2];$('act').textContent=done?'Nova igra':'Okvara';$('speed').textContent=Math.round(hypot(v,side)*3.6);$('unit').textContent=walk?(riding?'KM/H':'PEŠ'):v<0?'R · KM/H':'KM/H';
-if(!done){$('mission').textContent=dist>3.5?jobs[job][2]:walk?'Splezaj na označeni drog':'Ustavi in izstopi';$('act').textContent=walk&&dist<=3.5?'Splezaj':'Okvara'}
+$('arrow').style.transform='rotate('+angle+'rad)';$('arrow').style.visibility=done?'hidden':'visible';$('range').textContent=done?'KONEC IZMENE':'OKVARA '+(job+1)+'/'+jobs.length+'  ·  '+Math.round(dist)+' M';$('mission').textContent=done?'Omrežje deluje':repairedFaults.has(job)?'Ta razsvetljava deluje':jobs[job][2];$('act').textContent=done?'Nova igra':repairedFaults.has(job)?'Izberi drugo okvaro':'Okvara';$('speed').textContent=Math.round(hypot(v,side)*3.6);$('unit').textContent=walk?(riding?'KM/H':'PEŠ'):v<0?'R · KM/H':'KM/H';
+if(!done&&!repairedFaults.has(job)){$('mission').textContent=dist>3.5?jobs[job][2]:walk?(equipmentReady?'Splezaj na označeni drog':'Prevzemi opremo pri vozilu'):'Ustavi in izstopi';$('act').textContent=walk&&dist<=3.5?(equipmentReady?'Splezaj':'Prevzemi opremo'):'Okvara'}
+if(!done&&repairedFaults.has(job)){$('mission').textContent='Razsvetljava deluje · izberi drugo okvaro na karti';$('act').textContent='Karta'}
 if(nearestPole()&&dist>4&&!done)$('act').textContent='Splezaj';if(walk&&distance(inn)<5)$('act').textContent='Malica';
 $('ride').style.display=climb?'none':'';$('jump').style.display=climb?'none':'';$('exit').textContent=climb?'Spusti se':walk?'Vstopi':'Izstopi';
 if(climb){
- const target=outageBit()&&climb.p===faults[job];
+ const target=!repairedFaults.has(job)&&climb.p===faults[job];
  $('range').textContent='DROG · '+climb.h.toFixed(1)+' M';
  $('mission').textContent=repaired?'Razsvetljava deluje':climb.h===summit?(target?'Odpravi izpad':'Razgled z droga'):climb.velocity>0?'Vzpon':'Spust';
  $('act').textContent=repaired?'Spust':climb.h===summit?(target?'Popravi':'Dol'):climb.velocity>0?'Dol':'Gor';
@@ -2072,7 +2132,7 @@ tiltC=cos(pitch);tiltS=sin(pitch);let wanted=(walk?(riding?5.2:3.9):9)*zoomScale
 for(let d=.6;d<wanted;d+=.3){let cx=x-d*sin(yaw),cy=y-d*cos(yaw);if(walls(cx,cy)||(walk&&hypot(cx-car[0],cy-car[1])<1.6&&hypot(x-car[0],y-car[1])>1.6)){wanted=Math.max(.45,d-.3);break}}
 camDist=Math.min(wanted,camDist+dt*6);let back=camDist,eye=[x-back*sin(yaw),y-back*cos(yaw),height(x,y)+(climb?climb.h+1.16:walk?1.60+jumpZ*.55:2.6)+back*Math.tan(pitch)];
 eye[2]=Math.max(eye[2],height(eye[0],eye[1])+.8);
-if(!gl)softStart(eye);else{$('world').style.background=dark?'linear-gradient(#050a1d,#23315a 32%,#836776 60%,#263650)':'radial-gradient(ellipse at 75% 15%,#f9f4dcaa 0%,#dce7dc44 14%,transparent 31%),linear-gradient(#3d7aac 0%,#83afce 43%,#c6d9db 68%,#afc1a8)';gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3fv(loc('eye'),eye);gl.uniform2f(loc('tilt'),tiltS,tiltC);gl.uniform2f(loc('dir'),sin(yaw),cos(yaw));gl.uniform2f(loc('blackout'),...(outageBit()?jobs[job].slice(0,2):[1e4,1e4]));gl.uniform2f(loc('van'),car[0],car[1]);gl.uniform1f(loc('vanAngle'),car[2]);gl.uniform1f(loc('headlights'),+!walk);gl.uniform1f(loc('braking'),+(!walk&&(keys.s||sy<-.2)));gl.uniform1f(loc('seconds'),now*.001);gl.uniform1f(loc('aspect'),W/H);gl.uniform1f(loc('night'),+dark);if(loc('hero')!=null)gl.uniform2f(loc('hero'),x,y);}
+if(!gl)softStart(eye);else{let blackout=[],count=0;faults.forEach((p,i)=>{if(!repairedFaults.has(i)&&count<6){blackout.push(p.x,p.y);count++}});while(blackout.length<12)blackout.push(1e4,1e4);$('world').style.background=dark?'linear-gradient(#050a1d,#23315a 32%,#836776 60%,#263650)':'radial-gradient(ellipse at 75% 15%,#f9f4dcaa 0%,#dce7dc44 14%,transparent 31%),linear-gradient(#3d7aac 0%,#83afce 43%,#c6d9db 68%,#afc1a8)';gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3fv(loc('eye'),eye);gl.uniform2f(loc('tilt'),tiltS,tiltC);gl.uniform2f(loc('dir'),sin(yaw),cos(yaw));gl.uniform2fv(loc('blackout'),blackout);gl.uniform1f(loc('blackoutCount'),count);gl.uniform2f(loc('van'),car[0],car[1]);gl.uniform1f(loc('vanAngle'),car[2]);gl.uniform1f(loc('headlights'),+!walk);gl.uniform1f(loc('braking'),+(!walk&&(keys.s||sy<-.2)));gl.uniform1f(loc('seconds'),now*.001);gl.uniform1f(loc('aspect'),W/H);gl.uniform1f(loc('night'),+dark);if(loc('hero')!=null)gl.uniform2f(loc('hero'),x,y);}
 scene();drawLights();if(show)overlay();if(!vehicleObscures(eye)){if(gl)gl.uniform1f(loc('carPaint'),1);fleet[fleetIndex](...car);if(gl)gl.uniform1f(loc('carPaint'),0)}if(walk){
  if(riding){scooter(x,y,facing);rider(x,y,facing);workerBody(x-.2*sin(facing),y-.2*cos(facing),facing,-.07)}
  else worker(x,y,facing,jumpZ)
@@ -2085,7 +2145,7 @@ if(distance(market)<100)people.forEach(([a,b],i)=>{
 traffic(now);if(!gl)softEnd();ui.clearRect(0,0,W,H);winterFX(now,eye);
 function tag(pos,h,label,col){h+=height(pos[0],pos[1]);let dx=pos[0]-eye[0],dy=pos[1]-eye[1],f=dx*sin(yaw)+dy*cos(yaw),d=f*tiltC-(h-eye[2])*tiltS;if(d<=0)return;let u=W/2+Math.min(H*.76,W*1.075)*(dx*cos(yaw)-dy*sin(yaw))/d,q=H/2-Math.min(H*.76,W*1.075)*((h-eye[2])*tiltC+f*tiltS)/d;ui.fillStyle=col;ui.beginPath();ui.moveTo(u,q);ui.lineTo(u-7,q-11);ui.lineTo(u+7,q-11);ui.fill();ui.beginPath();ui.roundRect(u-34,q-38,68,28,8);ui.fill();ui.font='bold 14px system-ui';ui.textAlign='center';ui.fillStyle='#132334';ui.fillText(label,u,q-19)}
 if(distance(inn)<44&&!climb)tag(inn,3.8,'Malica','#73edbd');if(outageBit()&&!climb&&dist<24)tag(jobs[job],7.9,'Izpad','#ff9c54');
-if(!done&&!climb&&(!outageBit()||dist>=24))tag(jobs[job],3.2+.12*sin(now*.003),Math.round(dist)+' m','#ffcf42');if(walk&&distance(car)>5)tag(car,2.9,'Avto','#fff');if(now-lastMap>=90){let here=locationInGame();if($('place').textContent!==here)$('place').textContent=here;drawMap($('mini'),false);lastMap=now}$('loading').hidden=true}
+if(!done&&!climb&&(!repairedFaults.has(job)&&(!outageBit()||dist>=24)))tag(jobs[job],3.2+.12*sin(now*.003),Math.round(dist)+' m','#ffcf42');if(walk&&distance(car)>5)tag(car,2.9,'Avto','#fff');if(now-lastMap>=90){let here=locationInGame();if($('place').textContent!==here)$('place').textContent=here;drawMap($('mini'),false);lastMap=now}if(now-lastSave>5000){saveGame();lastSave=now}$('loading').hidden=true}
 requestAnimationFrame(frame)
 </script></html>
 

@@ -37,6 +37,7 @@ header,footer,.panel,#nav,.row{display:flex;align-items:center;gap:10px}header,f
 #place{display:block;pointer-events:auto;background:none;border:0;border-top:1px solid #ffffff30;border-radius:0;padding:5px 0 0;margin-top:5px;color:#b9e8ff;font:600 12px system-ui;box-shadow:none;text-align:left;width:100%}#place:active{color:#ffd879}#place:before{content:'◎ ';color:#70d5ff}#place:after{content:'  ›'}#modal small{line-height:1.55}
 @media(max-height:500px){#place{font-size:11px;padding-top:2px;margin-top:3px}#nav{max-width:48%;padding:6px 9px}}
 #modal .row{flex-wrap:wrap}#options{margin:8px 0;justify-content:center;gap:6px}#options button{padding:9px}#options[hidden]{display:none}#modal a{color:#8edbff}#modal h2{margin:0 0 8px}#profile,#vehicle{font:600 15px system-ui;color:#fff;background:#23384e;border:1px solid #67839b;padding:9px 12px;border-radius:10px;max-width:65%}#pixels{color:#8edbff;letter-spacing:.3px;margin:6px 0 14px}#controls output{color:#ffcf42}#controls .row{justify-content:space-between}#controls label{font-weight:600}#controls input{margin:0 0 8px}#modal #profile,#modal #vehicle{touch-action:manipulation}#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:100;background:linear-gradient(145deg,#172c3c,#243e4d);color:#e8f1f3;text-align:center;padding:24px}#loading[hidden],#loadRetry[hidden]{display:none}#loading strong{display:block;font-size:26px}#loadText{color:#d4e4e9}#loadRetry{margin:8px auto}#modal #large{touch-action:none}#modal.mapDialog{width:min(94vw,740px)}#modal.mapDialog #large{width:min(100%,72dvh)}
+#modal.mapDialog{width:min(96vw,1280px);max-height:96dvh;background:#10253af2;border:2px solid #4b6478;overflow:hidden}#modal.mapDialog #options{position:relative;z-index:2;margin:0 0 10px}#modal.mapDialog #large{float:left;width:72%;height:min(74dvh,820px);border:2px solid #587a99;border-radius:14px;background:#09182a}#modal.mapDialog #desc{margin-left:calc(72% + 18px);max-height:min(74dvh,820px);overflow:auto;padding-right:4px}#modal.mapDialog #desc button{width:100%;margin:2px 0!important;padding:10px 12px!important;text-align:left;border-radius:11px;background:#17344c;color:#fff;border:1px solid #ffffff18}#modal.mapDialog #desc button:hover{background:#254d6d}#modal.mapDialog #close{clear:both;margin-top:12px}
 #progress{position:absolute;left:50%;bottom:180px;transform:translateX(-50%);width:min(360px,70vw);height:12px;border:2px solid #fff;border-radius:20px;background:#102436cc;overflow:hidden}#progressBar{height:100%;width:0;background:#ffcf42}
 #trunkAnim{position:absolute;right:25%;bottom:155px;width:170px;height:68px;display:none;border:3px solid #ffcf42;border-radius:12px 12px 28px 28px;background:linear-gradient(150deg,#f1c84b,#b83f2f);box-shadow:0 8px 25px #0008;transform-origin:bottom right}#trunkAnim.open{display:block;animation:trunkOpen .8s ease-out}#trunkAnim:before{content:'Oprema';position:absolute;left:12px;bottom:8px;font:bold 12px system-ui;color:#152434}#trunkAnim:after{content:'🧰  ╱  🪜';position:absolute;right:10px;top:10px;font-size:24px}@keyframes trunkOpen{0%{transform:scaleY(.15) rotate(-8deg);filter:brightness(.5)}100%{transform:scaleY(1) rotate(0);filter:brightness(1)}}#warning.on{animation:warningPulse 1s infinite}@keyframes warningPulse{50%{background:#ff8a38;box-shadow:0 0 20px #ff9b45}}
 @media(orientation:landscape) and (max-height:520px){#modal.mapDialog #large{width:min(100%,58dvh)}}
@@ -46,7 +47,7 @@ header,footer,.panel,#nav,.row{display:flex;align-items:center;gap:10px}header,f
 <div id="nav"><span id="arrow">↑</span><div><small id="range"></small><div id="mission"></div><button id="place" aria-label="Moja lokacija v igri"></button></div></div>
 <canvas id="mini" width="360" height="360" role="button" aria-label="Zemljevid" tabindex="0"></canvas>
 <div id="status"></div><div id="progress" hidden><div id="progressBar"></div></div><div id="trunkAnim"></div>
-<footer><div class="panel"><b id="speed">0</b><small id="unit">KM/H</small></div><div class="panel" id="help">Q · Skuter　WASD · Premik　R · Vzvratno &nbsp; E · Vozilo &nbsp; F · Okvara &nbsp; M · Karta</div><div id="actions"><button id="ride">Skuter</button><button id="exit">Izstopi</button><button class="yellow" id="act">Okvara</button></div></footer>
+<footer><div class="panel"><b id="speed">0</b><small id="unit">KM/H</small></div><div class="panel" id="help">Q · Skuter　WASD · Premik　R · Vzvratno &nbsp; E · Vozilo &nbsp; F · Okvara &nbsp; M · Karta</div><div id="actions"><button id="equip" hidden>Prevzemi opremo</button><button id="ride">Skuter</button><button id="exit">Izstopi</button><button class="yellow" id="act">Okvara</button></div></footer>
 <div id="pad"><div id="stick" role="group" aria-label="Igralna palica"><b>▲</b><b>▼</b><b>◀</b><b>▶</b><div id="knob"></div></div><button id="brake" data-k="s">Zavora</button><button id="jump" aria-label="Skok">↑</button></div>
 <dialog id="modal"><h2 id="title"></h2><div id="options" class="row"><button id="zoom">Bližje</button><button id="photo" disabled>Karta</button><button id="layers">NN / SN</button><button id="tour">Glavni trg</button></div><canvas width="820" height="820" id="large"></canvas><div id="controls"><div class="row"><label for="vehicle">Vozilo</label><select id="vehicle"><option value="0">Volkswagen Transporter</option><option value="1">Dacia Duster</option><option value="2">Rumeno servisno vozilo</option></select></div><small id="fleetHint" style="margin:6px 0 15px;letter-spacing:0">Vozilo ostane na istem mestu.</small><div class="row"><label for="profile">Grafika</label><select id="profile"><option value="high">Visoka</option><option value="balanced">Uravnotežena</option><option value="eco">Varčna</option></select></div><small id="pixels"></small><label for="light">Svetlost · <output id="lightValue"></output></label><input id="light" type="range" min="75" max="140" step="5"><label for="sense">Občutljivost kamere · <output id="percent">100 %</output></label><input type="range" min="50" max="150" step="5" value="100" id="sense"></div><div id="desc"></div><div class="row"><button class="yellow" id="close">Nadaljuj</button><button id="reset">Na začetek</button></div></dialog>
 <script>
@@ -1672,10 +1673,13 @@ function nearestPole(){
 }
 function climbPole(p){
  if(!p||climb||!walk||riding||jumpZ>0)return;
- for(let i=0;i<12;i++){
-  let angle=yaw+i*PI/6,a=p.x-.385*sin(angle),b=p.y-.385*cos(angle);
-  if(blocked(a,b))continue;
-  clearInput();climb={p,h:0,velocity:1,angle,oldPitch:pitch};x=a;y=b;facing=r=angle;yaw=angle+.73;pitch=.12;return
+ for(let radius of [.385,.62,.9,1.18]){
+  for(let i=0;i<24;i++){
+   let angle=i*PI/12,a=p.x-radius*sin(angle),b=p.y-radius*cos(angle);
+   if(blocked(a,b)||river(a,b))continue;
+   clearInput();climb={p,h:0,velocity:1,angle,oldPitch:pitch};x=a;y=b;facing=r=angle;yaw=angle+.73;pitch=.12;
+   toast('Lestev pripravljena · drsi gor in dol');return
+  }
  }
  toast('Ta drog ni dostopen.')
 }
@@ -1732,7 +1736,7 @@ document.body.classList.toggle('foot',!!walk)
 }
 let W,H,lastMap=-1000;
 function saveGame(){
- try{localStorage.setItem('monter-game-v1',JSON.stringify({repaired:[...repairedFaults],job,x,y,r,walk,riding,car,equipmentReady,warningLight,euros,score,done,intervention}))}catch{}
+ try{localStorage.setItem('monter-game-v1',JSON.stringify({repaired:[...repairedFaults],job,x,y,r,walk,riding,car,equipmentReady,warningLight,euros,score,done,intervention,freeMode}))}catch{}
 }
 function loadGame(){
  try{
@@ -1789,12 +1793,22 @@ function vehicleCost(a,b,heading){
  return cost
 }
 
-function exitCar(){if(climb){climb.velocity=-1;return}riding=false;$('ride').textContent='Skuter';if(!walk){if(Math.abs(v)>1.6)return toast('Najprej ustavi vozilo.');let s=[1,-1].find(i=>footClear(x+2*i*cos(r),y-2*i*sin(r)));if(!s)return toast('Poišči več prostora za izstop.');car=[x,y,r];walk=true;x+=s*2*cos(r);y-=s*2*sin(r);$('exit').textContent='Vstopi'}else{[x,y,r]=car;walk=false;$('exit').textContent='Izstopi';toast(fleetNames[fleetIndex])}yaw=r;pitch=.21;holdView=0;clearInput();camDist=walk?4.8:9}
+function exitCar(){if(climb){climb.velocity=-1;return}riding=false;$('ride').textContent='Skuter';if(!walk){if(Math.abs(v)>1.6)return toast('Najprej ustavi vozilo.');let s=[1,-1].find(i=>footClear(x+2*i*cos(r),y-2*i*sin(r)));if(!s)return toast('Poišči več prostora za izstop.');car=[x,y,r];walk=true;x+=s*2*cos(r);y-=s*2*sin(r);$('exit').textContent='Vstopi';$('equip').hidden=false}else{[x,y,r]=car;walk=false;$('exit').textContent='Izstopi';toast(fleetNames[fleetIndex])}yaw=r;pitch=.21;holdView=0;clearInput();camDist=walk?4.8:9;saveGame()}
 function completeGroundIntervention(){
  repairedFaults.add(job);done=repairedFaults.size===faults.length;score+=100;euros+=25;
  intervention=null;$('progress').hidden=true;$('score').textContent=euros+' €';saveGame();
  if(done)popup('Vse okvare odpravljene','<p>Javna razsvetljava, omarica, drog, kabel, postaja in neurje so ponovno označeni kot delujoči. Zbral si '+score+' točk in zaslužil '+euros+' €.</p>');
  else toast(faultTypes[job]+' odpravljena · +25 €')
+}
+function takeEquipment(){
+ if(equipmentReady)return toast('Oprema je že prevzeta');
+ if(!walk)return toast('Najprej izstopi iz vozila');
+ if(distance(car)>=5)return toast('Pridi do servisnega vozila na razdaljo do 5 m');
+ equipmentReady=true;warningLight=true;$('warning').classList.add('on');
+ $('trunkAnim').classList.add('open');
+ setTimeout(()=>{$('trunkAnim').classList.remove('open')},1800);
+ toast('Prtljažnik odprt · oprema in lestve prevzete');
+ saveGame();
 }
 function action(){
  if(climb){
@@ -1812,11 +1826,7 @@ function action(){
  if(walk&&distance(inn)<5){
  if(riding)ride();meal=true;popup('Gostilna na trgu','<p>Privoščil si si golaž s kruhom. Malica je na račun hiše.</p><p>'+ (done?'Izmena je zaključena.':jobs[job][2]+' · '+Math.round(distance(jobs[job]))+' m')+'</p>');$('controls').hidden=true;return}
  if(walk&&distance(car)<5&&!equipmentReady){
-  equipmentReady=true;warningLight=true;$('warning').classList.add('on');
-  $('trunkAnim').classList.add('open');
-  setTimeout(()=>{$('trunkAnim').classList.remove('open')},1800);
-  toast('Prtljažnik se odpre · oprema in lestve prevzete');
-  saveGame();return
+  takeEquipment();return
  }
  if(!done&&walk&&distance(jobs[job])<=3.5){
   if(!equipmentReady)return toast('Najprej pridi do servisnega vozila in prevzemi opremo.');
@@ -1909,7 +1919,7 @@ $('tour').onclick=()=>{
 
 
 function faultListHTML(){
- return '<p><b>Izberi okvaro:</b></p><div>'+faults.map((p,i)=>'<button type="button" data-fault="'+i+'" style="margin:3px">'+(repairedFaults.has(i)?'ZELENO':'ORANŽNO')+' '+(i+1)+'. '+faultTypes[i]+' · '+street(p.x,p.y)+'</button>').join('')+'</div>'
+ return '<p><b>Okvarni zemljevid</b></p><div>'+faults.map((p,i)=>'<button type="button" data-fault="'+i+'"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:'+ (repairedFaults.has(i)?'#73edbd':'#ff984c')+'"></span>'+faultTypes[i]+'<small style="color:#b9cad8"> '+street(p.x,p.y)+'</small></button>').join('')+'</div>'
 }
 function mapOpen(){
  mapCX=clamp(x,-1320,220);mapCY=clamp(y,-430,1270);
@@ -1930,6 +1940,7 @@ $('zoom').onclick=()=>{if(!closeMap){mapZoomAt(x,y);return}closeMap=false;$('zoo
 $('layers').onclick=()=>{mapLines=!mapLines;$('layers').textContent=mapLines?'Skrij vode':'NN / SN';drawMap($('large'),true)};
 $('info').onclick=()=>popup('Nastavitve in navodila','<p>Igra ima šest vrst okvar: javno razsvetljavo, elektro omarico, električni drog, kabel, transformatorsko postajo in neurje. Izberi jih poljubno na zemljevidu ali seznamu; ni vrstnega reda ali časovne omejitve.</p><p>Najprej pridi do vozila in prevzemi opremo. Za javno razsvetljavo in drog se splezaj po določenem postopku igre. Za ostale tipe izvedeš pregled in poenostavljen igralni postopek; napredek označuje spodnja vrstica.</p><p>Oranžne oznake so odprte, zelene odpravljene. Napredek, položaj, vozilo in orodje se samodejno shranjujejo. Gumb Opozorilo vklopi oranžno luč.</p><p>Ceste, stavbe in raba prostora prikazujejo OpenStreetMap; električno omrežje je ponazoritev. Igra ni namenjena delu na omrežju.</p><a href="./test-napetosti-20261227.html">Prejšnji test GURS</a>')
 $('close').onclick=()=>$('modal').close();$('reset').onclick=()=>restart(true);$('mini').onclick=mapOpen;$('mini').onkeydown=e=>{if(e.key==='Enter')mapOpen()};$('act').onclick=action;$('exit').onclick=exitCar;
+$('equip').onclick=takeEquipment;
 $('warning').onclick=()=>{warningLight=!warningLight;$('warning').classList.toggle('on',warningLight);toast(warningLight?'Oranžno opozorilo vključeno':'Oranžno opozorilo izključeno');saveGame()};
 $('grid').onclick=()=>{show=!show;$('grid').classList.toggle('on',show);toast(show?'Omrežje GURS · vključeni podzemni vodi':'Običajni pogled')};$('night').onclick=()=>{dark=!dark;$('night').textContent=dark?'Dan':'Noč'}
 window.addEventListener('pagehide',saveGame);
@@ -2067,19 +2078,19 @@ let cartography=null;
 function buildCartography(){
  const cv=document.createElement('canvas'),k=1.18;cv.width=Math.ceil(1920*k);cv.height=Math.ceil(2080*k);
  const c=cv.getContext('2d',{alpha:false});c.scale(k,k);c.translate(1510,620);
- c.fillStyle='#a5b090';c.fillRect(-1510,-620,1920,2080);
+ c.fillStyle='#10233a';c.fillRect(-1510,-620,1920,2080);
  function polygon(L,col){c.beginPath();c.moveTo(...L[0]);for(let p of L)c.lineTo(...p);c.closePath();c.fillStyle=col;c.fill()}
  function stroke(L,col,w){c.strokeStyle=col;c.lineWidth=w;c.beginPath();for(let p of L)c.lineTo(...p);c.stroke()}
- const colors=['#d1cfbf','#c5c6c2','#c9bc90','#abc58f','#a4bb82','#60805b','#8da77a','#a7c290','#8baa79','#d1aa94','#bebfbc'];
+ const colors=['#173047','#1b3a50','#263f52','#1c4a43','#1d5148','#1b5a50','#24624f','#2b6a54','#315d50','#36516a','#20384e'];
  for(let [k,L] of landAreas)polygon(L,colors[k]);
- for(let [L] of water)polygon(L,'#629cb0');
- for(let L of streams)stroke(L,'#629cb0',2);
- for(let [L] of plaza)polygon(L,'#d7c5ae');
- c.fillStyle='#6d996a';c.beginPath();for(let [u,v] of trees){c.moveTo(u+3.4,v);c.arc(u,v,3.4,0,PI*2)}c.fill();
+ for(let [L] of water)polygon(L,'#214b63');
+ for(let L of streams)stroke(L,'#4a8093',2);
+ for(let [L] of plaza)polygon(L,'#31495a');
+ c.fillStyle='#4a7b66';c.beginPath();for(let [u,v] of trees){c.moveTo(u+3.4,v);c.arc(u,v,3.4,0,PI*2)}c.fill();
  c.lineCap=c.lineJoin='round';
- for(let L of railways){stroke(L,'#9b9180',4);stroke(L,'#676866',1.25)}
- for(let [id,[t,L]] of [...roadData.entries()].sort((a,b)=>mappedWidth(a[0],a[1][0])-mappedWidth(b[0],b[1][0]))){let w=mappedWidth(id,t);stroke(L,t===19?'#b4b2a4':t===6?'#ad936f':'#9b9d94',w*2+1.4);stroke(L,t===19?'#e1ddc8':t===6?'#f5d399':roadMat(id,t)!==0x505c66?'#dcd3b9':t===12?'#fff5d5':'#f0efea',2*w)}
- for(let [L,,,church,kind] of buildings)polygon(L,church?'#956f58':kind===1?'#939ba0':'#b28e78');
+ for(let L of railways){stroke(L,'#8aa0a3',4);stroke(L,'#354d5b',1.25)}
+ for(let [id,[t,L]] of [...roadData.entries()].sort((a,b)=>mappedWidth(a[0],a[1][0])-mappedWidth(b[0],b[1][0]))){let w=mappedWidth(id,t);stroke(L,'#758b91',w*2+1.4);stroke(L,t===19?'#a9c2bc':t===6?'#f4d58a':roadMat(id,t)!==0x505c66?'#aebfc0':t===12?'#fff0bd':'#d8dfd9',2*w)}
+ for(let [L,,,church,kind] of buildings)polygon(L,church?'#4f6671':kind===1?'#526a76':'#637781');
  return cv
 }
 $('photo').onclick=()=>{photoMode=!photoMode;$('photo').textContent=photoMode?'Karta':'Ortofoto';drawMap($('large'),true)};
@@ -2189,6 +2200,7 @@ if(!done&&!repairedFaults.has(job)&&walk&&dist<=3.5&&(faultTypes[job]!=='Javna r
 }
 if(!done&&repairedFaults.has(job)){$('mission').textContent=faultTypes[job]+' odpravljena · izberi drugo okvaro na karti';$('act').textContent='Karta'}
 if(nearestPole()&&dist>4&&!done&&(faultTypes[job]==='Javna razsvetljava'||faultTypes[job]==='Električni drog'))$('act').textContent='Splezaj';if(walk&&distance(inn)<5)$('act').textContent='Malica';
+$('equip').hidden=!(walk&&!equipmentReady&&distance(car)<5);
 $('ride').style.display=climb?'none':'';$('jump').style.display=climb?'none':'';$('exit').textContent=climb?'Spusti se':walk?'Vstopi':'Izstopi';
 if(climb){
  const target=!repairedFaults.has(job)&&climb.p===faults[job];
